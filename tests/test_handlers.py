@@ -10,7 +10,7 @@ from aiogram.types import Update, User as TelegramUser
 from bot import handle_error
 from database.engine import Database
 from handlers.main import router
-from keyboards.inline import MessageAction, LanguageAction, AdminAction
+from keyboards.inline import MessageAction, LanguageAction, AdminAction, PremiumAction, ReviewAction
 from services.messaging import MessagingService
 
 
@@ -35,6 +35,11 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.db.initialize()
         self.service = MessagingService(self.db.sessions, frozenset({101}))
         self.bot = FakeBot()
+        for uid in (101, 202):
+            await self.service.register(uid)
+            await self.service.premium.request(uid)
+            requests, _ = await self.service.premium.requests(101, 0)
+            await self.service.premium.review(101, requests[0].id, True)
         self.dp = Dispatcher()
         self.dp.include_router(router)
         self.dp.errors.register(handle_error)
@@ -102,6 +107,14 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.message(303, f"/start {alice.link_code}")
         await self.media(303, "video")
         self.assertTrue(any(isinstance(c, SendVideo) and c.chat_id == 101 for c in self.bot.calls))
+        await self.callback(303, PremiumAction(action="request").pack())
+        requests, _ = await self.service.premium.requests(101, 0)
+        self.assertEqual(len(requests), 1)
+        await self.callback(101, ReviewAction(action="approve", id=requests[0].id).pack())
+        await self.callback(303, PremiumAction(action="name").pack())
+        await self.message(303, "cool_name")
+        self.assertEqual((await self.service.premium.status(303)).username, "cool_name")
+        self.assertEqual((await self.service.resolve_link("u_cool_name")).telegram_id, 303)
 
     async def media(self, uid, kind):
         self.n += 1

@@ -6,6 +6,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from database.models import Block, Message
 from services.i18n import LANG_NAMES, LANGUAGES, tr
 from services.messaging import BotSettings, PAGE_SIZE
+from services.premium import PremiumStatus
 
 
 class MessageAction(CallbackData, prefix="m"):
@@ -21,6 +22,15 @@ class Navigation(CallbackData, prefix="n"):
 
 class LanguageAction(CallbackData, prefix="l"):
     language: str
+
+
+class PremiumAction(CallbackData, prefix="p"):
+    action: str
+
+
+class ReviewAction(CallbackData, prefix="v"):
+    action: str
+    id: str
 
 
 class AdminAction(CallbackData, prefix="a"):
@@ -39,6 +49,7 @@ def home_keyboard(lang: str) -> InlineKeyboardMarkup:
     return markup([
         [nav_button("link", "link", lang), nav_button("inbox", "inbox", lang)],
         [nav_button("settings", "settings", lang), nav_button("blocks", "blocks", lang)],
+        [nav_button("premium", "premium", lang)],
     ])
 
 
@@ -64,12 +75,13 @@ def admin_keyboard(lang: str, settings: BotSettings) -> InlineKeyboardMarkup:
         button("media_setting", "media", tr("on" if settings.media_enabled else "off", lang)),
         button("maintenance", "maintenance", tr("on" if settings.maintenance else "off", lang)),
         button("rate", "rate", str(settings.rate_limit)),
+        [nav_button("requests", "requests", lang)],
         [nav_button("back", "settings", lang)],
     ])
 
 
 def message_actions(message: Message, user_id: int, page: int = 0,
-                    lang: str = "uz") -> InlineKeyboardMarkup:
+                    lang: str = "uz", premium: bool = False) -> InlineKeyboardMarkup:
     def button(key: str, action: str) -> InlineKeyboardButton:
         return InlineKeyboardButton(text=tr(key, lang), callback_data=MessageAction(
             action=action, id=message.id, page=page
@@ -77,7 +89,8 @@ def message_actions(message: Message, user_id: int, page: int = 0,
     rows = [[button("reply", "reply"), button("block", "block")]]
     if message.recipient_id == user_id:
         rows.append([button("report", "report")])
-    rows.append([nav_button("history", "inbox", lang, page)])
+    if premium:
+        rows.append([nav_button("history", "inbox", lang, page)])
     return markup(rows)
 
 
@@ -109,3 +122,25 @@ def blocks_keyboard(blocks: list[Block], page: int, has_next: bool,
         callback_data=MessageAction(action="unblock", id=block.id, page=page).pack())]
         for i, block in enumerate(blocks)]
     return markup(rows + navigation_row("blocks", page, has_next))
+
+
+def premium_keyboard(lang: str, status: PremiumStatus) -> InlineKeyboardMarkup:
+    rows = []
+    if status.active:
+        rows.append([InlineKeyboardButton(text=tr("set_name", lang),
+                    callback_data=PremiumAction(action="name").pack())])
+        rows.append([nav_button("inbox", "inbox", lang)])
+    elif status.request_status != "pending":
+        rows.append([InlineKeyboardButton(text=tr("request_premium", lang),
+                    callback_data=PremiumAction(action="request").pack())])
+    rows.append([nav_button("back", "home", lang)])
+    return markup(rows)
+
+
+def review_keyboard(requests, lang: str, page: int, more: bool) -> InlineKeyboardMarkup:
+    rows = []
+    for index, request in enumerate(requests):
+        rows.append([InlineKeyboardButton(text=f"{page * 5 + index + 1} · {tr(key, lang)}",
+                     callback_data=ReviewAction(action=action, id=request.id).pack())
+                     for key, action in (("approve", "approve"), ("reject", "reject"))])
+    return markup(rows + navigation_row("requests", page, more) + [[nav_button("back", "admin", lang)]])

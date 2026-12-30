@@ -8,11 +8,11 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from handlers.localization import LocalizationMiddleware
-from handlers.states import Compose
+from handlers.states import Compose, PremiumName
 from keyboards.inline import (
-    AdminAction, LanguageAction, MessageAction, Navigation, admin_keyboard,
+    AdminAction, LanguageAction, MessageAction, Navigation, PremiumAction, ReviewAction, admin_keyboard,
     blocks_keyboard, home_keyboard, inbox_keyboard, language_keyboard,
-    message_actions, settings_keyboard,
+    message_actions, settings_keyboard, premium_keyboard, review_keyboard,
 )
 from services.errors import BotError
 from services.i18n import LANGUAGES, tr
@@ -47,7 +47,7 @@ async def personal_link(bot: Bot, code: str) -> str:
 
 async def home(message: Message, user_id: int, lang: str, messaging: MessagingService, bot: Bot, edit: bool = False) -> None:
     user = await messaging.register(user_id, lang)
-    link = await personal_link(bot, user.link_code)
+    link = await personal_link(bot, await messaging.premium.link_payload(user))
     await panel(message, card(f"✨ AnonimBot · {tr('welcome', lang)}",
                               f"🔗 {tr('link_title', lang)}\n{link}\n\n{tr('menu', lang)}"),
                 home_keyboard(lang), edit)
@@ -55,10 +55,13 @@ async def home(message: Message, user_id: int, lang: str, messaging: MessagingSe
 
 async def show_link(message: Message, user_id: int, lang: str, messaging: MessagingService, bot: Bot) -> None:
     user = await messaging.register(user_id, lang)
-    await message.answer(card(f"🔗 {tr('link_title', lang)}", await personal_link(bot, user.link_code)))
+    await message.answer(card(f"🔗 {tr('link_title', lang)}", await personal_link(bot, await messaging.premium.link_payload(user))))
 
 
 async def show_inbox(message: Message, user_id: int, page: int, lang: str, messaging: MessagingService) -> None:
+    if not (await messaging.premium.status(user_id)).active:
+        await show_premium(message, user_id, lang, messaging)
+        return
     rows, more = await messaging.history(user_id, page)
     if not rows:
         await message.answer(tr("empty", lang))
@@ -92,12 +95,45 @@ async def show_admin(message: Message, user_id: int, lang: str, messaging: Messa
     await panel(message, card(tr("admin_title", lang)), admin_keyboard(lang, settings), edit)
 
 
-async def deliver(bot: Bot, chat_id: int, item, lang: str, page: int = 0, history: bool = False) -> None:
+async def show_premium(message: Message, user_id: int, lang: str, messaging: MessagingService,
+                       edit: bool = False) -> None:
+    await messaging.register(user_id, lang)
+    status = await messaging.premium.status(user_id)
+    lines = [tr("premium_active" if status.active else "premium_inactive", lang)]
+    if status.active:
+        lines.append(f"{tr('premium_until', lang)}: {status.expires_at:%Y-%m-%d %H:%M}")
+        lines.append(f"{tr('current_name', lang)}: {status.username}" if status.username else tr("premium_name", lang))
+    else:
+        if status.request_status == "pending":
+            lines.append(tr("premium_pending", lang))
+            lines.append(f"{tr('reference', lang)}: {status.request_id}")
+        else:
+            if status.request_status == "rejected":
+                lines.append(tr("premium_rejected", lang))
+            lines.append(tr("premium_steps", lang))
+    lines.extend(["", tr("premium_features", lang), f"• {tr('premium_history', lang)}",
+                  f"• {tr('premium_name', lang)}"])
+    await panel(message, card(tr("premium", lang), "\n".join(lines)), premium_keyboard(lang, status), edit)
+
+
+async def show_requests(message: Message, user_id: int, page: int, lang: str,
+                        messaging: MessagingService, edit: bool = False) -> None:
+    requests, more = await messaging.premium.requests(user_id, page)
+    if not requests:
+        await panel(message, tr("no_requests", lang), review_keyboard([], lang, 0, False), edit)
+        return
+    lines = [f"{page * 5 + i + 1}. {req.created_at:%Y-%m-%d %H:%M} UTC · {req.id}"
+             for i, req in enumerate(requests)]
+    await panel(message, card(tr("requests", lang), "\n".join(lines)),
+                review_keyboard(requests, lang, page, more), edit)
+
+
+async def deliver(bot: Bot, chat_id: int, item, lang: str, page: int = 0, history: bool = False, premium: bool = False) -> None:
     title = tr("incoming" if history and item.recipient_id == chat_id else
                "outgoing" if history else "anonymous", lang)
     if history:
         title += f" · {item.created_at:%Y-%m-%d %H:%M} UTC"
-    keyboard = message_actions(item, chat_id, page, lang)
+    keyboard = message_actions(item, chat_id, page, lang, premium)
     if item.media:
         caption = f"{title}\n\n{item.body}".strip()
         # Telegram captions are limited to 1024 UTF-16 code units.
@@ -125,6 +161,12 @@ async def start(message: Message, command: CommandObject, state: FSMContext,
         await message.answer(tr("compose", lang))
         return
     await home(message, user.telegram_id, lang, messaging, bot)
+
+
+@router.message(Command("premium"))
+async def premium_command(message: Message, state: FSMContext, messaging: MessagingService, lang: str) -> None:
+    await state.clear()
+    await show_premium(message, message.from_user.id, lang, messaging)
 
 
 @router.message(Command("link"))
@@ -172,6 +214,40 @@ async def cancel(message: Message, state: FSMContext, lang: str) -> None:
     await message.answer(tr("cancel", lang))
 
 
+@router.callback_query(PremiumAction.filter())
+async def premium_action(query: CallbackQuery, callback_data: PremiumAction, state: FSMContext,
+                         messaging: MessagingService, lang: str) -> None:
+    user_id = query.from_user.id
+    if callback_data.action == "request":
+        await messaging.premium.request(user_id)
+        await query.answer(tr("request_sent", lang))
+        await show_premium(query.message, user_id, lang, messaging, edit=True)
+    elif callback_data.action == "name":
+        await messaging.premium.require(user_id)
+        await state.clear()
+        await state.set_state(PremiumName.text)
+        await query.answer()
+        await query.message.answer(tr("name_prompt", lang))
+    else:
+        await query.answer()
+
+
+@router.callback_query(ReviewAction.filter())
+async def review_action(query: CallbackQuery, callback_data: ReviewAction, messaging: MessagingService,
+                        bot: Bot, lang: str) -> None:
+    if callback_data.action not in ("approve", "reject"):
+        raise BotError("err_admin")
+    approve = callback_data.action == "approve"
+    recipient = await messaging.premium.review(query.from_user.id, callback_data.id, approve)
+    await query.answer(tr("review_done", lang))
+    await show_requests(query.message, query.from_user.id, 0, lang, messaging, edit=True)
+    try:
+        recipient_lang = await messaging.language(recipient)
+        await bot.send_message(recipient, tr("approved" if approve else "rejected", recipient_lang))
+    except TelegramAPIError:
+        pass
+
+
 @router.callback_query(LanguageAction.filter())
 async def set_language(query: CallbackQuery, callback_data: LanguageAction, messaging: MessagingService) -> None:
     if callback_data.language not in LANGUAGES:
@@ -194,10 +270,10 @@ async def navigate(query: CallbackQuery, callback_data: Navigation, messaging: M
                    bot: Bot, lang: str, state: FSMContext) -> None:
     user_id = query.from_user.id
     action = callback_data.action
-    if action == "admin" and not messaging.is_admin(user_id):
+    if action in ("admin", "requests") and not messaging.is_admin(user_id):
         raise BotError("err_admin")
     await query.answer()
-    if action in ("home", "link", "inbox", "blocks"):
+    if action in ("home", "link", "inbox", "blocks", "premium"):
         await state.clear()
     if action == "home":
         await home(query.message, user_id, lang, messaging, bot, edit=True)
@@ -213,6 +289,10 @@ async def navigate(query: CallbackQuery, callback_data: Navigation, messaging: M
         await show_language(query.message, lang, edit=True)
     elif action == "admin":
         await show_admin(query.message, user_id, lang, messaging, edit=True)
+    elif action == "premium":
+        await show_premium(query.message, user_id, lang, messaging, edit=True)
+    elif action == "requests":
+        await show_requests(query.message, user_id, callback_data.page, lang, messaging, edit=True)
 
 
 @router.callback_query(MessageAction.filter())
@@ -224,10 +304,12 @@ async def message_action(query: CallbackQuery, callback_data: MessageAction, sta
         await query.answer(tr("unblocked", lang))
         await show_blocks(query.message, user_id, 0, lang, messaging)
         return
+    if action == "view":
+        await messaging.premium.require(user_id)
     item = await messaging.get_message(user_id, callback_data.id)
     if action == "view":
         await query.answer()
-        await deliver(bot, user_id, item, lang, callback_data.page, history=True)
+        await deliver(bot, user_id, item, lang, callback_data.page, history=True, premium=True)
     elif action == "reply":
         other = item.sender_id if item.recipient_id == user_id else item.recipient_id
         await state.set_state(Compose.text)
@@ -242,6 +324,21 @@ async def message_action(query: CallbackQuery, callback_data: MessageAction, sta
         await query.answer(tr("reported", lang))
     else:
         await query.answer()
+
+
+@router.message(PremiumName.text, F.text)
+async def premium_name(message: Message, state: FSMContext, messaging: MessagingService, bot: Bot, lang: str) -> None:
+    if message.text.startswith("/"):
+        await message.answer(tr("name_prompt", lang))
+        return
+    name = await messaging.premium.set_username(message.from_user.id, message.text)
+    await state.clear()
+    await message.answer(f"{tr('name_saved', lang)} {name}\n{await personal_link(bot, 'u_' + name)}")
+
+
+@router.message(PremiumName.text)
+async def premium_name_invalid(message: Message, lang: str) -> None:
+    await message.answer(tr("name_prompt", lang))
 
 
 @router.message(Compose.text, F.text | F.photo | F.video)
@@ -263,11 +360,13 @@ async def compose(message: Message, state: FSMContext, messaging: MessagingServi
     await state.clear()
     try:
         recipient_lang = await messaging.language(item.recipient_id)
-        await deliver(bot, item.recipient_id, item, recipient_lang)
+        recipient_premium = (await messaging.premium.status(item.recipient_id)).active
+        await deliver(bot, item.recipient_id, item, recipient_lang, premium=recipient_premium)
     except TelegramAPIError:
         await message.answer(tr("saved", lang))
         return
-    await message.answer(tr("sent", lang), reply_markup=message_actions(item, message.from_user.id, lang=lang))
+    sender_premium = (await messaging.premium.status(message.from_user.id)).active
+    await message.answer(tr("sent", lang), reply_markup=message_actions(item, message.from_user.id, lang=lang, premium=sender_premium))
 
 
 @router.message(Compose.text)

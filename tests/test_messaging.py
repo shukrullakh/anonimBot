@@ -18,10 +18,14 @@ class MessagingTests(unittest.IsolatedAsyncioTestCase):
         url = f"sqlite+aiosqlite:///{Path(self.temp.name) / 'test.db'}"
         self.db = Database(url)
         await self.db.initialize()
-        self.service = MessagingService(self.db.sessions)
+        self.service = MessagingService(self.db.sessions, frozenset({999}))
         self.alice = await self.service.register(101)
         self.bob = await self.service.register(202)
         await self.service.register(303)
+        for uid in (101, 202):
+            await self.service.premium.request(uid)
+            requests, _ = await self.service.premium.requests(999, 0)
+            await self.service.premium.review(999, requests[0].id, True)
 
     async def asyncTearDown(self):
         await self.db.close()

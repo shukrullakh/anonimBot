@@ -9,7 +9,8 @@ A Telegram bot for exchanging anonymous text messages, photos, and videos throug
 - Choose Uzbek, Russian, or English from the language menu.
 - Manage media, maintenance mode, and rate limits from an administrator panel.
 - Receive anonymous notifications and reply through inline buttons.
-- Browse sent and received messages with `/inbox`.
+- Browse sent and received messages with `/inbox` while Premium is active.
+- Request 30 days of Premium and choose a unique username for a personal link.
 - Block and unblock contacts, and report incoming messages.
 - Limit sending to five messages per user per 60 seconds and reject duplicate text to the same recipient within that window.
 - Keep messages, links, blocks, and reports in the database across restarts.
@@ -89,7 +90,8 @@ The bot uses long polling. Press Ctrl+C to stop it. Run only one polling process
 | --- | --- |
 | `/start` | Register and display your personal link. |
 | `/link` | Show your personal link again. |
-| `/inbox` | Browse received and sent messages. Select a message to see it and its actions. |
+| `/inbox` | Browse received and sent messages with active Premium. |
+| `/premium` | View Premium status, request access, or set a username. |
 | `/blocks` | List blocked contacts and remove a block. |
 | `/cancel` | Cancel the current message draft. |
 | `/settings` or `/language` | Select Uzbek, Russian, or English. |
@@ -117,7 +119,25 @@ The bot sends photos and videos using Telegram's `file_id`. It does not download
 2. Add that number to `ADMIN_IDS` in your local `.env`. Separate multiple IDs with commas, for example `ADMIN_IDS=123456789,987654321`.
 3. Restart the bot. Authorized accounts can open `/admin` or find the admin panel under `/settings`.
 
-The panel can enable or disable new photo/video submissions, toggle maintenance mode, and cycle the per-minute sending limit through 3, 5, 10, and 20. Maintenance mode blocks new messages for everyone while leaving history and settings available. Changes are stored in the database. Admin access is checked on every settings update. Telegram group administrator status does not grant access to this private bot panel. If `ADMIN_IDS` is empty, nobody has admin access.
+The panel can review Premium requests, enable or disable new photo/video submissions, toggle maintenance mode, and cycle the per-minute sending limit through 3, 5, 10, and 20. Maintenance mode blocks new messages for everyone while leaving history and settings available. Changes are stored in the database. Admin access is checked on every settings update. Telegram group administrator status does not grant access to this private bot panel. If `ADMIN_IDS` is empty, nobody has admin access.
+
+## Premium
+
+The **Premium** button on the start menu and the `/premium` command open the status screen. Active subscribers see their expiry date, message history access, and the option to set a unique username. Other users can submit a request and see whether it is pending or declined.
+
+An administrator listed in `ADMIN_IDS` opens `/admin` → **Premium requests**, checks the request reference, and approves or declines it. The requester sees the same reference on the Premium screen. Approval activates 30 days of access and sends a notification when possible. A declined request can be submitted again. After expiry, the user can request another period.
+
+This is a manual approval workflow. The bot does not collect payments or verify payment receipts. If you charge for Premium, arrange payment verification separately before approving a request.
+
+### Usernames and privacy
+
+A Premium username is a bot-specific link name, separate from the Telegram username. It must start with a letter and contain 5–20 ASCII letters, digits, or underscores. Names are case-insensitive. A small set of service names is reserved. The generated link uses the bot's start parameter, and the original random link continues to work.
+
+A chosen name remains reserved to its owner after a change or expiry to prevent old shared links from being reassigned to another person. A changed old username link stops resolving until its owner selects it again. The current username link continues to work after Premium expires, but changing the name requires active Premium.
+
+History access is checked on the server, including old history buttons. Previously delivered messages remain visible in Telegram chats. Sending, replying, blocking, and reporting remain available without Premium.
+
+The Premium tables are created on startup. Existing messages and users are preserved. Back up the database before upgrading.
 
 ## Language selection
 
@@ -139,7 +159,7 @@ This prints report timestamps, internal message references, message types, and t
 python -m unittest discover -s tests -v
 ```
 
-The tests use temporary SQLite databases and a fake Telegram client. They cover registration, link lookup, message history, replies, access checks, blocking, reporting, rate limits, and handler flows. They do not require a real bot token or a Telegram connection.
+The tests use temporary SQLite databases and a fake Telegram client. They cover registration, link lookup, message history, replies, access checks, blocking, reporting, rate limits, Premium approval and expiry, unique usernames, and handler flows. They do not require a real bot token or a Telegram connection.
 
 ## Troubleshooting
 

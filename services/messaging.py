@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from database.models import AppSettings, Block, Media, Message, Report, User, UserPreference, utc_now
 from services.errors import BotError
 from services.i18n import LANGUAGES, normalize
+from services.premium import PremiumService
 
 PAGE_SIZE = 5
 MAX_TEXT = 2000
@@ -32,6 +33,7 @@ class MessagingService:
         self.admin_ids = admin_ids
         # Bitta bot jarayonida tekshirish va yozishni ketma-ket bajaradi.
         self._write_lock = asyncio.Lock()
+        self.premium = PremiumService(sessions, admin_ids, self._write_lock)
 
     def is_admin(self, user_id: int) -> bool:
         return user_id in self.admin_ids
@@ -91,6 +93,8 @@ class MessagingService:
     async def resolve_link(self, code: str) -> User | None:
         if not 1 <= len(code) <= 32:
             return None
+        if code.startswith("u_") and len(code) <= 22:
+            return await self.premium.resolve_username(code[2:])
         async with self.sessions() as session:
             return await session.scalar(select(User).where(User.link_code == code))
 
@@ -154,6 +158,7 @@ class MessagingService:
             return message
 
     async def history(self, user_id: int, page: int) -> tuple[list[Message], bool]:
+        await self.premium.require(user_id)
         if not 0 <= page <= 1_000_000:
             raise BotError("err_page")
         async with self.sessions() as session:

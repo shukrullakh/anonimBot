@@ -80,3 +80,27 @@ class AppSettings(Base):
     media_enabled: Mapped[bool] = mapped_column(default=True, nullable=False)
     maintenance: Mapped[bool] = mapped_column(default=False, nullable=False)
     rate_limit: Mapped[int] = mapped_column(default=5, nullable=False)
+
+
+class PremiumProfile(Base):
+    __tablename__ = "premium_profiles"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.telegram_id"), primary_key=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime)
+    username: Mapped[str | None] = mapped_column(String(20), unique=True)
+
+
+class PremiumRequest(Base):
+    __tablename__ = "premium_requests"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: uuid4().hex)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.telegram_id"), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(12), default="pending", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+
+
+class UsernameReservation(Base):
+    __tablename__ = "username_reservations"
+
+    username: Mapped[str] = mapped_column(String(20), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.telegram_id"), nullable=False)
