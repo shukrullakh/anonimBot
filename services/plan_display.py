@@ -7,7 +7,7 @@ def plan_label(days: int, price: int | None, lang: str, legacy: bool = False) ->
     unit = tr("currency", lang) if legacy else "Stars"
     amount = (f"{price:,}".replace(",", " ") + f" {unit}"
               if price is not None else tr("price_unset", lang))
-    return f"{days} {tr('day_unit', lang)} · {amount}"
+    return f"⭐ {days} {tr('day_unit', lang)} · {amount}"
 
 
 def stars_amount(plan) -> int | None:

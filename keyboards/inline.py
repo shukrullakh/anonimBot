@@ -155,7 +155,7 @@ def review_keyboard(requests, lang: str, page: int, more: bool) -> InlineKeyboar
 
 def plans_keyboard(plans: list[PremiumPlan], lang: str, admin: bool = False) -> InlineKeyboardMarkup:
     rows = [[InlineKeyboardButton(
-        text=("" if not admin else ("✅ " if plan.enabled else "⏸ ")) + plan_label(plan.days, stars_amount(plan), lang),
+        text=plan_label(plan.days, stars_amount(plan), lang) + (("" if not admin else (" ✅" if plan.enabled else " ⏸"))),
         callback_data=PlanAction(action="manage" if admin else "select", id=plan.id).pack()
     )] for plan in plans]
     rows.append([nav_button("back", "admin" if admin else "premium", lang)])
