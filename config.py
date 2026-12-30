@@ -12,7 +12,7 @@ BASE_DIR = Path(__file__).resolve().parent
 @dataclass(frozen=True, slots=True)
 class Settings:
     bot_token: str = field(repr=False)
-    database_url: str
+    database_url: str = field(repr=False)
 
 
 def load_settings() -> Settings:

@@ -1,0 +1,88 @@
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+
+from aiogram import Bot, Dispatcher
+from aiogram.methods import AnswerCallbackQuery, GetMe, SendMessage
+from aiogram.types import Update, User as TelegramUser
+
+from database.engine import Database
+from handlers.main import router
+from keyboards.inline import MessageAction
+from services.messaging import MessagingService
+
+
+class FakeBot(Bot):
+    def __init__(self):
+        super().__init__("123456:TEST_TOKEN_FOR_LOCAL_CHECK_ONLY")
+        self.calls = []
+
+    async def __call__(self, method, request_timeout=None):
+        self.calls.append(method)
+        if isinstance(method, GetMe):
+            return TelegramUser(id=123456, is_bot=True, first_name="Bot", username="test_anonim_bot")
+        if isinstance(method, (SendMessage, AnswerCallbackQuery)):
+            return True
+        raise AssertionError(type(method).__name__)
+
+
+class HandlerTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.db = Database(f"sqlite+aiosqlite:///{Path(self.temp.name) / 'test.db'}")
+        await self.db.initialize()
+        self.service = MessagingService(self.db.sessions)
+        self.bot = FakeBot()
+        self.dp = Dispatcher()
+        self.dp.include_router(router)
+        self.n = 0
+
+    async def asyncTearDown(self):
+        await self.bot.session.close()
+        await self.db.close()
+        self.temp.cleanup()
+
+    async def message(self, uid, text):
+        self.n += 1
+        update = Update.model_validate({
+            "update_id": self.n,
+            "message": {"message_id": self.n, "date": datetime.now(timezone.utc),
+                        "chat": {"id": uid, "type": "private"},
+                        "from": {"id": uid, "is_bot": False, "first_name": "User"},
+                        "text": text},
+        }, context={"bot": self.bot})
+        await self.dp.feed_update(self.bot, update, messaging=self.service)
+
+    async def callback(self, uid, data):
+        self.n += 1
+        update = Update.model_validate({
+            "update_id": self.n,
+            "callback_query": {"id": str(self.n), "chat_instance": "test", "data": data,
+                "from": {"id": uid, "is_bot": False, "first_name": "User"},
+                "message": {"message_id": 1, "date": datetime.now(timezone.utc),
+                    "chat": {"id": uid, "type": "private"}, "text": "test"}},
+        }, context={"bot": self.bot})
+        await self.dp.feed_update(self.bot, update, messaging=self.service)
+
+    async def test_start_link_send_reply_inbox(self):
+        await self.message(101, "/start")
+        alice = await self.service.register(101)
+        self.assertTrue(any(isinstance(c, SendMessage) and alice.link_code in c.text
+                            for c in self.bot.calls))
+        await self.message(202, f"/start {alice.link_code}")
+        await self.message(202, "Salom")
+        rows, _ = await self.service.history(101, 0)
+        self.assertEqual(rows[0].body, "Salom")
+        await self.callback(101, MessageAction(action="reply", id=rows[0].id).pack())
+        await self.message(101, "Va alaykum")
+        await self.message(202, "/inbox")
+        rows, _ = await self.service.history(202, 0)
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(any(isinstance(c, SendMessage) and c.chat_id == 202
+                            and "Va alaykum" in c.text for c in self.bot.calls))
+        incoming = next(row for row in rows if row.recipient_id == 202)
+        await self.callback(202, MessageAction(action="report", id=incoming.id).pack())
+        await self.callback(202, MessageAction(action="block", id=incoming.id).pack())
+        blocks, _ = await self.service.blocks(202, 0)
+        self.assertEqual(len(blocks), 1)
