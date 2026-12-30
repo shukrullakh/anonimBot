@@ -5,19 +5,20 @@ from aiogram.enums import ChatType
 from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, LabeledPrice, Message, PreCheckoutQuery
 
 from handlers.localization import LocalizationMiddleware
-from handlers.states import Compose, PlanEdit, PremiumName
+from handlers.states import Compose, PaymentSupport, PlanEdit, PremiumName
 from keyboards.inline import (
     AdminAction, LanguageAction, MessageAction, Navigation, PlanAction, PremiumAction, ReviewAction, admin_keyboard,
     blocks_keyboard, home_keyboard, inbox_keyboard, language_keyboard,
     message_actions, settings_keyboard, premium_keyboard, review_keyboard, plans_keyboard, plan_keyboard,
 )
 from services.errors import BotError
-from services.i18n import LANGUAGES, tr
+from services.i18n import LANGUAGES, normalize, tr
 from services.messaging import MessagingService
-from services.plan_display import plan_label
+from services.plan_display import plan_label, stars_amount
+from services.stars import PAYLOAD_PREFIX
 
 router = Router()
 router.message.filter(F.chat.type == ChatType.PRIVATE)
@@ -126,7 +127,7 @@ async def show_requests(message: Message, user_id: int, page: int, lang: str,
     if not requests:
         await panel(message, tr("no_requests", lang), review_keyboard([], lang, 0, False), edit)
         return
-    lines = [f"{page * 5 + i + 1}. {plan_label(req.order.days if req.order else 30, req.order.price_uzs if req.order else None, lang)}"
+    lines = [f"{page * 5 + i + 1}. {plan_label(req.order.days if req.order else 30, req.order.price_uzs if req.order else None, lang, legacy=True)}"
              f"\n{req.created_at:%Y-%m-%d %H:%M} UTC · {req.id}"
              for i, req in enumerate(requests)]
     await panel(message, card(tr("requests", lang), "\n".join(lines)),
@@ -147,7 +148,9 @@ async def show_plan(message: Message, user_id: int, plan_id: int, lang: str,
     plan = await messaging.premium.plan(plan_id)
     if not admin and not plan.enabled:
         raise BotError("err_plan")
-    body = plan_label(plan.days, plan.price_uzs, lang)
+    body = plan_label(plan.days, stars_amount(plan), lang)
+    if not admin and stars_amount(plan) is not None:
+        body += f"\n\n{tr('terms_notice', lang)}"
     if admin:
         body += f"\n{tr('enabled' if plan.enabled else 'disabled', lang)}"
     await panel(message, card(tr("plans", lang), body), plan_keyboard(plan, lang, admin), edit=True)
@@ -175,6 +178,9 @@ async def start(message: Message, command: CommandObject, state: FSMContext,
                 messaging: MessagingService, bot: Bot, lang: str) -> None:
     await state.clear()
     user = await messaging.register(message.from_user.id, lang)
+    if command.args == "premium":
+        await show_premium(message, user.telegram_id, lang, messaging)
+        return
     if command.args:
         target = await messaging.resolve_link(command.args)
         if target is None:
@@ -186,6 +192,76 @@ async def start(message: Message, command: CommandObject, state: FSMContext,
         await message.answer(tr("compose", lang))
         return
     await home(message, user.telegram_id, lang, messaging, bot)
+
+
+@router.pre_checkout_query()
+async def pre_checkout(query: PreCheckoutQuery, messaging: MessagingService) -> None:
+    lang = normalize(query.from_user.language_code)
+    try:
+        valid = await messaging.stars.checkout(query.from_user.id, query.invoice_payload,
+                                               query.currency, query.total_amount)
+    except Exception:
+        valid = False
+    await query.answer(ok=valid, error_message=None if valid else tr("checkout_failed", lang))
+
+
+@router.message(F.successful_payment)
+async def successful_payment(message: Message, messaging: MessagingService, lang: str) -> None:
+    payment = message.successful_payment
+    applied = await messaging.stars.complete(message.from_user.id, payment.invoice_payload,
+        payment.currency, payment.total_amount, payment.telegram_payment_charge_id)
+    if applied:
+        await message.answer(tr("payment_ok", lang))
+
+
+@router.message(Command("terms"))
+async def terms(message: Message, lang: str) -> None:
+    await message.answer(card(tr("payment_title", lang), tr("terms", lang)))
+
+
+@router.message(Command("paysupport"))
+async def payment_support(message: Message, state: FSMContext, messaging: MessagingService, lang: str) -> None:
+    if not messaging.admin_ids:
+        await message.answer(tr("support_unavailable", lang))
+        return
+    await messaging.register(message.from_user.id, lang)
+    await state.clear()
+    await state.set_state(PaymentSupport.text)
+    await message.answer(tr("support_prompt", lang))
+
+
+@router.message(Command("supportreply"))
+async def support_reply(message: Message, command: CommandObject, messaging: MessagingService,
+                        bot: Bot, lang: str) -> None:
+    if not messaging.is_admin(message.from_user.id):
+        raise BotError("err_admin")
+    parts = (command.args or "").split(maxsplit=1)
+    if len(parts) != 2 or len(parts[1]) > 2000:
+        await message.answer(tr("support_reply_usage", lang))
+        return
+    owner = await messaging.stars.ticket_owner(message.from_user.id, parts[0])
+    recipient_lang = await messaging.language(owner)
+    await bot.send_message(owner, f"{tr('support_reply_title', recipient_lang)} · {parts[0]}\n\n{parts[1]}")
+    await message.answer(tr("support_reply_sent", lang))
+
+
+@router.message(PaymentSupport.text, F.text)
+async def submit_support(message: Message, state: FSMContext, messaging: MessagingService,
+                         bot: Bot, lang: str) -> None:
+    ticket_id = await messaging.stars.ticket(message.from_user.id, message.text)
+    await state.clear()
+    for admin_id in messaging.admin_ids:
+        try:
+            await bot.send_message(admin_id, f"Payment support · {ticket_id}\n\n{message.text}\n\n"
+                                   f"/supportreply {ticket_id} <reply>")
+        except TelegramAPIError:
+            pass
+    await message.answer(f"{tr('support_sent', lang)}: {ticket_id}")
+
+
+@router.message(PaymentSupport.text)
+async def support_invalid(message: Message, lang: str) -> None:
+    await message.answer(tr("support_prompt", lang))
 
 
 @router.message(Command("premium"))
@@ -266,9 +342,15 @@ async def plan_action(query: CallbackQuery, callback_data: PlanAction, state: FS
         await query.answer()
         await show_plan(query.message, user_id, plan_id, lang, messaging, admin=action == "manage")
     elif action == "request":
-        await messaging.premium.request(user_id, plan_id, callback_data.revision)
-        await query.answer(tr("request_sent", lang))
-        await show_premium(query.message, user_id, lang, messaging, edit=True)
+        purchase = await messaging.stars.create(user_id, plan_id, callback_data.revision)
+        await query.answer()
+        await query.bot.send_invoice(
+            chat_id=user_id, title=tr("payment_title", lang),
+            description=plan_label(purchase.days, purchase.stars, lang),
+            payload=PAYLOAD_PREFIX + purchase.id, currency="XTR", provider_token="",
+            prices=[LabeledPrice(label=tr("payment_title", lang), amount=purchase.stars)],
+            start_parameter="premium",
+        )
     elif action == "toggle":
         await messaging.premium.update_plan(user_id, plan_id, "toggle")
         await query.answer(tr("plan_updated", lang))
@@ -278,7 +360,7 @@ async def plan_action(query: CallbackQuery, callback_data: PlanAction, state: FS
         await state.set_state(PlanEdit.value)
         await state.update_data(plan_id=plan_id, field=action)
         await query.answer()
-        await query.message.answer(tr("days_prompt" if action == "days" else "price_prompt", lang))
+        await query.message.answer(tr("days_prompt" if action == "days" else "stars_prompt", lang))
     else:
         await query.answer()
 
@@ -396,7 +478,8 @@ async def edit_plan_value(message: Message, state: FSMContext, messaging: Messag
         value = int(raw)
     else:
         raise BotError("err_plan_value")
-    await messaging.premium.update_plan(message.from_user.id, data["plan_id"], field, value)
+    await messaging.premium.update_plan(message.from_user.id, data["plan_id"],
+                                        "stars" if field == "price" else field, value)
     await state.clear()
     await message.answer(tr("plan_updated", lang))
 

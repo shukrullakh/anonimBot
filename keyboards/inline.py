@@ -7,7 +7,7 @@ from database.models import Block, Message, PremiumPlan
 from services.i18n import LANG_NAMES, LANGUAGES, tr
 from services.messaging import BotSettings, PAGE_SIZE
 from services.premium import PremiumStatus
-from services.plan_display import plan_label
+from services.plan_display import plan_label, stars_amount
 
 
 class MessageAction(CallbackData, prefix="m"):
@@ -138,11 +138,8 @@ def premium_keyboard(lang: str, status: PremiumStatus) -> InlineKeyboardMarkup:
         rows.append([InlineKeyboardButton(text=tr("set_name", lang),
                     callback_data=PremiumAction(action="name").pack())])
         rows.append([nav_button("inbox", "inbox", lang)])
-        if status.request_status != "pending":
-            rows.append([nav_button("plans", "plans", lang)])
-    elif status.request_status != "pending":
-        rows.append([InlineKeyboardButton(text=tr("request_premium", lang),
-                    callback_data=PremiumAction(action="plans").pack())])
+    rows.append([InlineKeyboardButton(text=tr("plans", lang),
+                callback_data=PremiumAction(action="plans").pack())])
     rows.append([nav_button("back", "home", lang)])
     return markup(rows)
 
@@ -158,7 +155,7 @@ def review_keyboard(requests, lang: str, page: int, more: bool) -> InlineKeyboar
 
 def plans_keyboard(plans: list[PremiumPlan], lang: str, admin: bool = False) -> InlineKeyboardMarkup:
     rows = [[InlineKeyboardButton(
-        text=("" if not admin else ("✅ " if plan.enabled else "⏸ ")) + plan_label(plan.days, plan.price_uzs, lang),
+        text=("" if not admin else ("✅ " if plan.enabled else "⏸ ")) + plan_label(plan.days, stars_amount(plan), lang),
         callback_data=PlanAction(action="manage" if admin else "select", id=plan.id).pack()
     )] for plan in plans]
     rows.append([nav_button("back", "admin" if admin else "premium", lang)])
@@ -172,6 +169,6 @@ def plan_keyboard(plan: PremiumPlan, lang: str, admin: bool = False) -> InlineKe
     if admin:
         rows = [button("edit_days", "days"), button("edit_price", "price"), button("toggle_plan", "toggle")]
     else:
-        rows = [button("confirm_plan", "request")]
+        rows = [button("agree_pay", "request")] if stars_amount(plan) is not None else []
     rows.append([nav_button("back", "admin_plans" if admin else "plans", lang)])
     return markup(rows)

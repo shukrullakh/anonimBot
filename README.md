@@ -119,23 +119,25 @@ The bot sends photos and videos using Telegram's `file_id`. It does not download
 2. Add that number to `ADMIN_IDS` in your local `.env`. Separate multiple IDs with commas, for example `ADMIN_IDS=123456789,987654321`.
 3. Restart the bot. Authorized accounts can open `/admin` or find the admin panel under `/settings`.
 
-The panel can review Premium requests, enable or disable new photo/video submissions, toggle maintenance mode, and cycle the per-minute sending limit through 3, 5, 10, and 20. Maintenance mode blocks new messages for everyone while leaving history and settings available. Changes are stored in the database. Admin access is checked on every settings update. Telegram group administrator status does not grant access to this private bot panel. If `ADMIN_IDS` is empty, nobody has admin access.
+The panel can review legacy Premium requests, configure Stars prices, enable or disable new photo/video submissions, toggle maintenance mode, and cycle the per-minute sending limit through 3, 5, 10, and 20. Maintenance mode blocks new messages for everyone while leaving history and settings available. Changes are stored in the database. Admin access is checked on every settings update. Telegram group administrator status does not grant access to this private bot panel. If `ADMIN_IDS` is empty, nobody has admin access.
 
 ## Premium
 
-The **Premium** button on the start menu and the `/premium` command open the status screen. Active subscribers see their expiry date, message history access, and the option to set a unique username. Other users can submit a request and see whether it is pending or declined.
+The **Premium** button and `/premium` open the status screen. Active subscribers see their expiry date, message history access, and the option to set a unique username.
 
-An administrator listed in `ADMIN_IDS` opens `/admin` → **Premium requests**, checks the request reference, and approves or declines it. The requester sees the same reference on the Premium screen. Approval activates the duration recorded in the request and sends a notification when possible. A declined request can be submitted again. After expiry, the user can request another period.
+### Telegram Stars
 
-This is a manual approval workflow. The bot does not collect payments or verify payment receipts. If you charge for Premium, arrange payment verification separately before approving a request.
+Open **/admin → Plans** to configure the duration and Stars price of each plan, or disable a plan. The initial durations are 1, 3, 7, and 30 days. The default prices are 10, 30, 70, and 300 Stars respectively, based on 10 Stars per day. Admins can change each price. A plan can be purchased once its Stars price is set and it is enabled. Enter `-` to clear the Stars price.
 
-### Plans and pricing
+Users choose a plan, review the price and `/terms`, then agree and open a Telegram Stars invoice. The bot validates the payer, amount, currency, and invoice reference at pre-checkout. Premium activates only after Telegram sends a successful payment event. Repeated events do not extend access twice. A purchase adds its duration to any remaining Premium time.
 
-The initial plans are 1, 3, 7, and 30 days. Open **/admin → Plans** to edit each plan's duration, set its price in UZS, or enable and disable it. Prices start unset and are shown as “Contact admin” until configured. Enter `-` in the price editor to clear a price. Durations can be 1–3,650 days.
+Telegram requires Stars for digital goods and services sold inside bots. This bot does not offer card payments or manual card approval for new purchases. See [Telegram's digital payments guide](https://core.telegram.org/bots/payments-stars).
 
-Users select an available plan and confirm a request. The request records the duration and price at submission, so later edits do not change an existing request. A stale plan confirmation must be reopened. Administrators see the recorded plan in **Premium requests** before approving it.
+Users can open `/paysupport` to send a payment issue to the configured admins. Admins who have started the bot receive the ticket and can answer with `/supportreply <reference> <reply>`. Configure `ADMIN_IDS` before taking payments. Review and adapt the terms shown by `/terms` to your service before launch.
 
-Active subscribers can request another plan. Approval adds the requested duration to their current expiry. The bot does not process payments. Verify any payment separately before approving a request. Pending requests created before plan support retain the previous 30-day duration and have no recorded price.
+Payments and Telegram charge IDs are stored in `star_purchases`. Refunds are not automated. Operators must handle disputes and any refund through the Telegram Bot API and reconcile access in the database. Test the full payment flow in Telegram's dedicated test environment before accepting real payments.
+
+Legacy pending manual requests remain visible in **Premium requests** and retain their previous duration. New Stars purchases do not require admin approval.
 
 ### Usernames and privacy
 
@@ -167,7 +169,7 @@ This prints report timestamps, internal message references, message types, and t
 python -m unittest discover -s tests -v
 ```
 
-The tests use temporary SQLite databases and a fake Telegram client. They cover registration, link lookup, message history, replies, access checks, blocking, reporting, rate limits, Premium approval and expiry, unique usernames, and handler flows. They do not require a real bot token or a Telegram connection.
+The tests use temporary SQLite databases and a fake Telegram client. They cover registration, link lookup, message history, replies, access checks, blocking, reporting, rate limits, Premium expiry, unique usernames, Stars checkout validation and duplicate payment events, and handler flows. They do not require a real bot token or a Telegram connection.
 
 ## Troubleshooting
 

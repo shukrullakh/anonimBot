@@ -9,11 +9,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from database.models import PremiumOrder, PremiumPlan, PremiumProfile, PremiumRequest, UsernameReservation, User, utc_now
+from database.models import PremiumOrder, PremiumPlan, PremiumProfile, PremiumRequest, StarsPrice, UsernameReservation, User, utc_now
 from services.errors import BotError
 
 PREMIUM_DAYS = 30
 DEFAULT_PLANS = (1, 3, 7, 30)
+DEFAULT_STARS = {days: days * 10 for days in DEFAULT_PLANS}
 REQUEST_PAGE_SIZE = 5
 USERNAME_PATTERN = re.compile(r"[a-z][a-z0-9_]{4,19}\Z")
 RESERVED = frozenset({"admin", "administrator", "support", "anonimbot", "telegram",
@@ -56,6 +57,8 @@ class PremiumService:
             for days in DEFAULT_PLANS:
                 if await session.get(PremiumPlan, days) is None:
                     session.add(PremiumPlan(id=days, days=days, enabled=True, revision=1))
+                    await session.flush()
+                    session.add(StarsPrice(plan_id=days, amount=DEFAULT_STARS[days]))
 
     async def plans(self, admin_id: int | None = None) -> list[PremiumPlan]:
         if admin_id is not None:
@@ -88,7 +91,15 @@ class PremiumService:
             elif field == "days" and value is not None and 1 <= value <= 3650:
                 plan.days = value
             elif field == "price" and (value is None or 0 <= value <= 1_000_000_000_000):
-                plan.price_uzs = value
+                plan.price_uzs = value  # Legacy records
+            elif field == "stars" and (value is None or 1 <= value <= 1_000_000):
+                if value is None:
+                    if plan.stars_price:
+                        await session.delete(plan.stars_price)
+                elif plan.stars_price:
+                    plan.stars_price.amount = value
+                else:
+                    session.add(StarsPrice(plan_id=plan.id, amount=value))
             else:
                 raise BotError("err_plan_value")
             plan.revision += 1

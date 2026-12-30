@@ -115,6 +115,7 @@ class PremiumPlan(Base):
     price_uzs: Mapped[int | None] = mapped_column(BigInteger)
     enabled: Mapped[bool] = mapped_column(default=True, nullable=False)
     revision: Mapped[int] = mapped_column(default=1, nullable=False)
+    stars_price: Mapped["StarsPrice | None"] = relationship(lazy="selectin", uselist=False)
 
 
 class PremiumOrder(Base):
@@ -124,3 +125,32 @@ class PremiumOrder(Base):
     plan_id: Mapped[int] = mapped_column(ForeignKey("premium_plans.id"), nullable=False)
     days: Mapped[int] = mapped_column(nullable=False)
     price_uzs: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class StarsPrice(Base):
+    __tablename__ = "stars_prices"
+
+    plan_id: Mapped[int] = mapped_column(ForeignKey("premium_plans.id"), primary_key=True)
+    amount: Mapped[int] = mapped_column(nullable=False)
+
+
+class StarPurchase(Base):
+    __tablename__ = "star_purchases"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: uuid4().hex)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.telegram_id"), nullable=False, index=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("premium_plans.id"), nullable=False)
+    days: Mapped[int] = mapped_column(nullable=False)
+    stars: Mapped[int] = mapped_column(nullable=False)
+    status: Mapped[str] = mapped_column(String(12), default="pending", nullable=False)
+    charge_id: Mapped[str | None] = mapped_column(Text, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+
+
+class PaymentTicket(Base):
+    __tablename__ = "payment_tickets"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: uuid4().hex)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.telegram_id"), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)

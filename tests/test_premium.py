@@ -89,6 +89,7 @@ class PremiumTests(unittest.IsolatedAsyncioTestCase):
     async def test_plans_admin_snapshot_and_renewal(self):
         plans = await self.premium.plans()
         self.assertEqual([p.days for p in plans], [1, 3, 7, 30])
+        self.assertEqual([p.stars_price.amount for p in plans], [10, 30, 70, 300])
         with self.assertRaises(BotError):
             await self.premium.update_plan(1, 3, "price", 1000)
         await self.premium.update_plan(999, 3, "price", 15000)

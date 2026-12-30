@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from aiogram import Bot, Dispatcher
-from aiogram.methods import AnswerCallbackQuery, GetMe, SendMessage, SendPhoto, SendVideo, EditMessageText, EditMessageReplyMarkup
+from aiogram.methods import AnswerCallbackQuery, GetMe, SendMessage, SendPhoto, SendVideo, EditMessageText, EditMessageReplyMarkup, SendInvoice, AnswerPreCheckoutQuery
 from aiogram.types import Update, User as TelegramUser
 
 from bot import handle_error
@@ -23,7 +23,7 @@ class FakeBot(Bot):
         self.calls.append(method)
         if isinstance(method, GetMe):
             return TelegramUser(id=123456, is_bot=True, first_name="Bot", username="test_anonim_bot")
-        if isinstance(method, (SendMessage, AnswerCallbackQuery, SendPhoto, SendVideo, EditMessageText, EditMessageReplyMarkup)):
+        if isinstance(method, (SendMessage, AnswerCallbackQuery, SendPhoto, SendVideo, EditMessageText, EditMessageReplyMarkup, SendInvoice, AnswerPreCheckoutQuery)):
             return True
         raise AssertionError(type(method).__name__)
 
@@ -107,22 +107,23 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.message(303, f"/start {alice.link_code}")
         await self.media(303, "video")
         self.assertTrue(any(isinstance(c, SendVideo) and c.chat_id == 101 for c in self.bot.calls))
+        await self.service.premium.update_plan(101, 3, "stars", 50)
         await self.callback(303, PremiumAction(action="plans").pack())
         plan = await self.service.premium.plan(3)
         await self.callback(303, PlanAction(action="request", id=3, revision=plan.revision).pack())
-        requests, _ = await self.service.premium.requests(101, 0)
-        self.assertEqual(len(requests), 1)
-        self.assertEqual(requests[0].order.days, 3)
-        await self.callback(101, ReviewAction(action="approve", id=requests[0].id).pack())
+        invoice = next(c for c in self.bot.calls if isinstance(c, SendInvoice))
+        self.assertEqual((invoice.currency, invoice.prices[0].amount), ("XTR", 50))
+        await self.payment(303, invoice.payload)
+        self.assertTrue((await self.service.premium.status(303)).active)
         await self.callback(303, PremiumAction(action="name").pack())
         await self.message(303, "cool_name")
         self.assertEqual((await self.service.premium.status(303)).username, "cool_name")
         self.assertEqual((await self.service.resolve_link("cool_name")).telegram_id, 303)
         await self.callback(202, PlanAction(action="price", id=7).pack())
-        self.assertIsNone((await self.service.premium.plan(7)).price_uzs)
+        self.assertEqual((await self.service.premium.plan(7)).stars_price.amount, 70)
         await self.callback(101, PlanAction(action="price", id=7).pack())
-        await self.message(101, "25000")
-        self.assertEqual((await self.service.premium.plan(7)).price_uzs, 25000)
+        await self.message(101, "250")
+        self.assertEqual((await self.service.premium.plan(7)).stars_price.amount, 250)
         await self.callback(101, PlanAction(action="days", id=7).pack())
         await self.message(101, "8")
         self.assertEqual((await self.service.premium.plan(7)).days, 8)
@@ -137,3 +138,20 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
             "from": {"id": uid, "is_bot": False, "first_name": "User"},
             **payload}}, context={"bot": self.bot})
         await self.dp.feed_update(self.bot, update, messaging=self.service)
+
+    async def payment(self, uid, payload):
+        self.n += 1
+        user = {"id": uid, "is_bot": False, "first_name": "User"}
+        checkout = Update.model_validate({"update_id": self.n, "pre_checkout_query": {
+            "id": "checkout-test", "from": user, "currency": "XTR",
+            "total_amount": 50, "invoice_payload": payload}}, context={"bot": self.bot})
+        await self.dp.feed_update(self.bot, checkout, messaging=self.service)
+        self.assertTrue(any(isinstance(c, AnswerPreCheckoutQuery) and c.ok for c in self.bot.calls))
+        self.n += 1
+        paid = Update.model_validate({"update_id": self.n, "message": {
+            "message_id": self.n, "date": datetime.now(timezone.utc),
+            "chat": {"id": uid, "type": "private"}, "from": user,
+            "successful_payment": {"currency": "XTR", "total_amount": 50,
+                "invoice_payload": payload, "telegram_payment_charge_id": "charge-test",
+                "provider_payment_charge_id": ""}}}, context={"bot": self.bot})
+        await self.dp.feed_update(self.bot, paid, messaging=self.service)

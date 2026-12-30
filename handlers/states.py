@@ -11,3 +11,7 @@ class PremiumName(StatesGroup):
 
 class PlanEdit(StatesGroup):
     value = State()
+
+
+class PaymentSupport(StatesGroup):
+    text = State()

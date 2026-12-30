@@ -11,6 +11,7 @@ from database.models import AppSettings, Block, Media, Message, Report, User, Us
 from services.errors import BotError
 from services.i18n import LANGUAGES, normalize
 from services.premium import PremiumService
+from services.stars import StarsService
 
 PAGE_SIZE = 5
 MAX_TEXT = 2000
@@ -34,6 +35,7 @@ class MessagingService:
         # Bitta bot jarayonida tekshirish va yozishni ketma-ket bajaradi.
         self._write_lock = asyncio.Lock()
         self.premium = PremiumService(sessions, admin_ids, self._write_lock)
+        self.stars = StarsService(self.premium)
 
     def is_admin(self, user_id: int) -> bool:
         return user_id in self.admin_ids
