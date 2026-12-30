@@ -7,3 +7,7 @@ class Compose(StatesGroup):
 
 class PremiumName(StatesGroup):
     text = State()
+
+
+class PlanEdit(StatesGroup):
+    value = State()

@@ -8,15 +8,16 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from handlers.localization import LocalizationMiddleware
-from handlers.states import Compose, PremiumName
+from handlers.states import Compose, PlanEdit, PremiumName
 from keyboards.inline import (
-    AdminAction, LanguageAction, MessageAction, Navigation, PremiumAction, ReviewAction, admin_keyboard,
+    AdminAction, LanguageAction, MessageAction, Navigation, PlanAction, PremiumAction, ReviewAction, admin_keyboard,
     blocks_keyboard, home_keyboard, inbox_keyboard, language_keyboard,
-    message_actions, settings_keyboard, premium_keyboard, review_keyboard,
+    message_actions, settings_keyboard, premium_keyboard, review_keyboard, plans_keyboard, plan_keyboard,
 )
 from services.errors import BotError
 from services.i18n import LANGUAGES, tr
 from services.messaging import MessagingService
+from services.plan_display import plan_label
 
 router = Router()
 router.message.filter(F.chat.type == ChatType.PRIVATE)
@@ -103,6 +104,9 @@ async def show_premium(message: Message, user_id: int, lang: str, messaging: Mes
     if status.active:
         lines.append(f"{tr('premium_until', lang)}: {status.expires_at:%Y-%m-%d %H:%M}")
         lines.append(f"{tr('current_name', lang)}: {status.username}" if status.username else tr("premium_name", lang))
+        if status.request_status == "pending":
+            lines.append(tr("premium_pending", lang))
+            lines.append(f"{tr('reference', lang)}: {status.request_id}")
     else:
         if status.request_status == "pending":
             lines.append(tr("premium_pending", lang))
@@ -122,10 +126,31 @@ async def show_requests(message: Message, user_id: int, page: int, lang: str,
     if not requests:
         await panel(message, tr("no_requests", lang), review_keyboard([], lang, 0, False), edit)
         return
-    lines = [f"{page * 5 + i + 1}. {req.created_at:%Y-%m-%d %H:%M} UTC · {req.id}"
+    lines = [f"{page * 5 + i + 1}. {plan_label(req.order.days if req.order else 30, req.order.price_uzs if req.order else None, lang)}"
+             f"\n{req.created_at:%Y-%m-%d %H:%M} UTC · {req.id}"
              for i, req in enumerate(requests)]
     await panel(message, card(tr("requests", lang), "\n".join(lines)),
                 review_keyboard(requests, lang, page, more), edit)
+
+
+async def show_plans(message: Message, user_id: int, lang: str, messaging: MessagingService,
+                     admin: bool = False, edit: bool = False) -> None:
+    plans = await messaging.premium.plans(user_id if admin else None)
+    text = card(tr("plans", lang), tr("no_plans", lang)) if not plans else card(tr("plans", lang))
+    await panel(message, text, plans_keyboard(plans, lang, admin), edit)
+
+
+async def show_plan(message: Message, user_id: int, plan_id: int, lang: str,
+                    messaging: MessagingService, admin: bool = False) -> None:
+    if admin and not messaging.is_admin(user_id):
+        raise BotError("err_admin")
+    plan = await messaging.premium.plan(plan_id)
+    if not admin and not plan.enabled:
+        raise BotError("err_plan")
+    body = plan_label(plan.days, plan.price_uzs, lang)
+    if admin:
+        body += f"\n{tr('enabled' if plan.enabled else 'disabled', lang)}"
+    await panel(message, card(tr("plans", lang), body), plan_keyboard(plan, lang, admin), edit=True)
 
 
 async def deliver(bot: Bot, chat_id: int, item, lang: str, page: int = 0, history: bool = False, premium: bool = False) -> None:
@@ -218,16 +243,42 @@ async def cancel(message: Message, state: FSMContext, lang: str) -> None:
 async def premium_action(query: CallbackQuery, callback_data: PremiumAction, state: FSMContext,
                          messaging: MessagingService, lang: str) -> None:
     user_id = query.from_user.id
-    if callback_data.action == "request":
-        await messaging.premium.request(user_id)
-        await query.answer(tr("request_sent", lang))
-        await show_premium(query.message, user_id, lang, messaging, edit=True)
+    if callback_data.action in ("request", "plans"):
+        await query.answer()
+        await show_plans(query.message, user_id, lang, messaging, edit=True)
     elif callback_data.action == "name":
         await messaging.premium.require(user_id)
         await state.clear()
         await state.set_state(PremiumName.text)
         await query.answer()
         await query.message.answer(tr("name_prompt", lang))
+    else:
+        await query.answer()
+
+
+@router.callback_query(PlanAction.filter())
+async def plan_action(query: CallbackQuery, callback_data: PlanAction, state: FSMContext,
+                      messaging: MessagingService, lang: str) -> None:
+    user_id, action, plan_id = query.from_user.id, callback_data.action, callback_data.id
+    if action in ("manage", "toggle", "days", "price") and not messaging.is_admin(user_id):
+        raise BotError("err_admin")
+    if action in ("select", "manage"):
+        await query.answer()
+        await show_plan(query.message, user_id, plan_id, lang, messaging, admin=action == "manage")
+    elif action == "request":
+        await messaging.premium.request(user_id, plan_id, callback_data.revision)
+        await query.answer(tr("request_sent", lang))
+        await show_premium(query.message, user_id, lang, messaging, edit=True)
+    elif action == "toggle":
+        await messaging.premium.update_plan(user_id, plan_id, "toggle")
+        await query.answer(tr("plan_updated", lang))
+        await show_plan(query.message, user_id, plan_id, lang, messaging, admin=True)
+    elif action in ("days", "price"):
+        await state.clear()
+        await state.set_state(PlanEdit.value)
+        await state.update_data(plan_id=plan_id, field=action)
+        await query.answer()
+        await query.message.answer(tr("days_prompt" if action == "days" else "price_prompt", lang))
     else:
         await query.answer()
 
@@ -270,10 +321,10 @@ async def navigate(query: CallbackQuery, callback_data: Navigation, messaging: M
                    bot: Bot, lang: str, state: FSMContext) -> None:
     user_id = query.from_user.id
     action = callback_data.action
-    if action in ("admin", "requests") and not messaging.is_admin(user_id):
+    if action in ("admin", "requests", "admin_plans") and not messaging.is_admin(user_id):
         raise BotError("err_admin")
     await query.answer()
-    if action in ("home", "link", "inbox", "blocks", "premium"):
+    if action in ("home", "link", "inbox", "blocks", "premium", "plans", "admin_plans"):
         await state.clear()
     if action == "home":
         await home(query.message, user_id, lang, messaging, bot, edit=True)
@@ -293,6 +344,8 @@ async def navigate(query: CallbackQuery, callback_data: Navigation, messaging: M
         await show_premium(query.message, user_id, lang, messaging, edit=True)
     elif action == "requests":
         await show_requests(query.message, user_id, callback_data.page, lang, messaging, edit=True)
+    elif action in ("plans", "admin_plans"):
+        await show_plans(query.message, user_id, lang, messaging, admin=action == "admin_plans", edit=True)
 
 
 @router.callback_query(MessageAction.filter())
@@ -326,6 +379,33 @@ async def message_action(query: CallbackQuery, callback_data: MessageAction, sta
         await query.answer()
 
 
+@router.message(PlanEdit.value, F.text)
+async def edit_plan_value(message: Message, state: FSMContext, messaging: MessagingService, lang: str) -> None:
+    if not messaging.is_admin(message.from_user.id):
+        await state.clear()
+        raise BotError("err_admin")
+    data = await state.get_data()
+    field = data.get("field")
+    if field not in ("days", "price") or "plan_id" not in data:
+        await state.clear()
+        raise BotError("err_state")
+    raw = message.text.strip()
+    if raw == "-" and field == "price":
+        value = None
+    elif raw.isascii() and raw.isdigit() and len(raw) <= 13:
+        value = int(raw)
+    else:
+        raise BotError("err_plan_value")
+    await messaging.premium.update_plan(message.from_user.id, data["plan_id"], field, value)
+    await state.clear()
+    await message.answer(tr("plan_updated", lang))
+
+
+@router.message(PlanEdit.value)
+async def edit_plan_invalid(message: Message, lang: str) -> None:
+    await message.answer(tr("err_plan_value", lang))
+
+
 @router.message(PremiumName.text, F.text)
 async def premium_name(message: Message, state: FSMContext, messaging: MessagingService, bot: Bot, lang: str) -> None:
     if message.text.startswith("/"):
@@ -333,7 +413,7 @@ async def premium_name(message: Message, state: FSMContext, messaging: Messaging
         return
     name = await messaging.premium.set_username(message.from_user.id, message.text)
     await state.clear()
-    await message.answer(f"{tr('name_saved', lang)} {name}\n{await personal_link(bot, 'u_' + name)}")
+    await message.answer(f"{tr('name_saved', lang)} {name}\n{await personal_link(bot, name)}")
 
 
 @router.message(PremiumName.text)

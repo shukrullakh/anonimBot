@@ -10,7 +10,7 @@ A Telegram bot for exchanging anonymous text messages, photos, and videos throug
 - Manage media, maintenance mode, and rate limits from an administrator panel.
 - Receive anonymous notifications and reply through inline buttons.
 - Browse sent and received messages with `/inbox` while Premium is active.
-- Request 30 days of Premium and choose a unique username for a personal link.
+- Choose a Premium plan and set a unique username for a personal link.
 - Block and unblock contacts, and report incoming messages.
 - Limit sending to five messages per user per 60 seconds and reject duplicate text to the same recipient within that window.
 - Keep messages, links, blocks, and reports in the database across restarts.
@@ -125,19 +125,27 @@ The panel can review Premium requests, enable or disable new photo/video submiss
 
 The **Premium** button on the start menu and the `/premium` command open the status screen. Active subscribers see their expiry date, message history access, and the option to set a unique username. Other users can submit a request and see whether it is pending or declined.
 
-An administrator listed in `ADMIN_IDS` opens `/admin` → **Premium requests**, checks the request reference, and approves or declines it. The requester sees the same reference on the Premium screen. Approval activates 30 days of access and sends a notification when possible. A declined request can be submitted again. After expiry, the user can request another period.
+An administrator listed in `ADMIN_IDS` opens `/admin` → **Premium requests**, checks the request reference, and approves or declines it. The requester sees the same reference on the Premium screen. Approval activates the duration recorded in the request and sends a notification when possible. A declined request can be submitted again. After expiry, the user can request another period.
 
 This is a manual approval workflow. The bot does not collect payments or verify payment receipts. If you charge for Premium, arrange payment verification separately before approving a request.
 
+### Plans and pricing
+
+The initial plans are 1, 3, 7, and 30 days. Open **/admin → Plans** to edit each plan's duration, set its price in UZS, or enable and disable it. Prices start unset and are shown as “Contact admin” until configured. Enter `-` in the price editor to clear a price. Durations can be 1–3,650 days.
+
+Users select an available plan and confirm a request. The request records the duration and price at submission, so later edits do not change an existing request. A stale plan confirmation must be reopened. Administrators see the recorded plan in **Premium requests** before approving it.
+
+Active subscribers can request another plan. Approval adds the requested duration to their current expiry. The bot does not process payments. Verify any payment separately before approving a request. Pending requests created before plan support retain the previous 30-day duration and have no recorded price.
+
 ### Usernames and privacy
 
-A Premium username is a bot-specific link name, separate from the Telegram username. It must start with a letter and contain 5–20 ASCII letters, digits, or underscores. Names are case-insensitive. A small set of service names is reserved. The generated link uses the bot's start parameter, and the original random link continues to work.
+A Premium username is a bot-specific link name, separate from the Telegram username. It must start with a letter and contain 5–20 ASCII letters, digits, or underscores. Names are case-insensitive. A small set of service names is reserved. The generated link uses the username directly as the start parameter, for example `https://t.me/YourBot?start=my_name`. Older `u_`-prefixed links and the original random link continue to work. The `u_` prefix is reserved for legacy links. Existing usernames starting with it use the original random link until renamed.
 
 A chosen name remains reserved to its owner after a change or expiry to prevent old shared links from being reassigned to another person. A changed old username link stops resolving until its owner selects it again. The current username link continues to work after Premium expires, but changing the name requires active Premium.
 
 History access is checked on the server, including old history buttons. Previously delivered messages remain visible in Telegram chats. Sending, replying, blocking, and reporting remain available without Premium.
 
-The Premium tables are created on startup. Existing messages and users are preserved. Back up the database before upgrading.
+The Premium and plan tables are created on startup. Existing messages and users are preserved. Back up the database before upgrading.
 
 ## Language selection
 

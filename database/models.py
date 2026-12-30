@@ -95,6 +95,7 @@ class PremiumRequest(Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: uuid4().hex)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.telegram_id"), nullable=False, index=True)
+    order: Mapped["PremiumOrder | None"] = relationship(lazy="selectin", uselist=False, cascade="all, delete-orphan")
     status: Mapped[str] = mapped_column(String(12), default="pending", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
@@ -104,3 +105,22 @@ class UsernameReservation(Base):
 
     username: Mapped[str] = mapped_column(String(20), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.telegram_id"), nullable=False)
+
+
+class PremiumPlan(Base):
+    __tablename__ = "premium_plans"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    days: Mapped[int] = mapped_column(nullable=False)
+    price_uzs: Mapped[int | None] = mapped_column(BigInteger)
+    enabled: Mapped[bool] = mapped_column(default=True, nullable=False)
+    revision: Mapped[int] = mapped_column(default=1, nullable=False)
+
+
+class PremiumOrder(Base):
+    __tablename__ = "premium_orders"
+
+    request_id: Mapped[str] = mapped_column(ForeignKey("premium_requests.id"), primary_key=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("premium_plans.id"), nullable=False)
+    days: Mapped[int] = mapped_column(nullable=False)
+    price_uzs: Mapped[int | None] = mapped_column(BigInteger)

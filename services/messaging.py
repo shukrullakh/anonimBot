@@ -94,7 +94,14 @@ class MessagingService:
         if not 1 <= len(code) <= 32:
             return None
         if code.startswith("u_") and len(code) <= 22:
-            return await self.premium.resolve_username(code[2:])
+            # Keep previously shared Premium links working.
+            legacy_user = await self.premium.resolve_username(code[2:])
+            if legacy_user:
+                return legacy_user
+        elif len(code) <= 20:
+            named_user = await self.premium.resolve_username(code)
+            if named_user:
+                return named_user
         async with self.sessions() as session:
             return await session.scalar(select(User).where(User.link_code == code))
 

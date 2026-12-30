@@ -3,10 +3,11 @@
 from aiogram.filters.callback_data import CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
-from database.models import Block, Message
+from database.models import Block, Message, PremiumPlan
 from services.i18n import LANG_NAMES, LANGUAGES, tr
 from services.messaging import BotSettings, PAGE_SIZE
 from services.premium import PremiumStatus
+from services.plan_display import plan_label
 
 
 class MessageAction(CallbackData, prefix="m"):
@@ -26,6 +27,12 @@ class LanguageAction(CallbackData, prefix="l"):
 
 class PremiumAction(CallbackData, prefix="p"):
     action: str
+
+
+class PlanAction(CallbackData, prefix="t"):
+    action: str
+    id: int
+    revision: int = 0
 
 
 class ReviewAction(CallbackData, prefix="v"):
@@ -76,6 +83,7 @@ def admin_keyboard(lang: str, settings: BotSettings) -> InlineKeyboardMarkup:
         button("maintenance", "maintenance", tr("on" if settings.maintenance else "off", lang)),
         button("rate", "rate", str(settings.rate_limit)),
         [nav_button("requests", "requests", lang)],
+        [nav_button("plans", "admin_plans", lang)],
         [nav_button("back", "settings", lang)],
     ])
 
@@ -130,9 +138,11 @@ def premium_keyboard(lang: str, status: PremiumStatus) -> InlineKeyboardMarkup:
         rows.append([InlineKeyboardButton(text=tr("set_name", lang),
                     callback_data=PremiumAction(action="name").pack())])
         rows.append([nav_button("inbox", "inbox", lang)])
+        if status.request_status != "pending":
+            rows.append([nav_button("plans", "plans", lang)])
     elif status.request_status != "pending":
         rows.append([InlineKeyboardButton(text=tr("request_premium", lang),
-                    callback_data=PremiumAction(action="request").pack())])
+                    callback_data=PremiumAction(action="plans").pack())])
     rows.append([nav_button("back", "home", lang)])
     return markup(rows)
 
@@ -144,3 +154,24 @@ def review_keyboard(requests, lang: str, page: int, more: bool) -> InlineKeyboar
                      callback_data=ReviewAction(action=action, id=request.id).pack())
                      for key, action in (("approve", "approve"), ("reject", "reject"))])
     return markup(rows + navigation_row("requests", page, more) + [[nav_button("back", "admin", lang)]])
+
+
+def plans_keyboard(plans: list[PremiumPlan], lang: str, admin: bool = False) -> InlineKeyboardMarkup:
+    rows = [[InlineKeyboardButton(
+        text=("" if not admin else ("✅ " if plan.enabled else "⏸ ")) + plan_label(plan.days, plan.price_uzs, lang),
+        callback_data=PlanAction(action="manage" if admin else "select", id=plan.id).pack()
+    )] for plan in plans]
+    rows.append([nav_button("back", "admin" if admin else "premium", lang)])
+    return markup(rows)
+
+
+def plan_keyboard(plan: PremiumPlan, lang: str, admin: bool = False) -> InlineKeyboardMarkup:
+    def button(key: str, action: str) -> list[InlineKeyboardButton]:
+        return [InlineKeyboardButton(text=tr(key, lang), callback_data=PlanAction(
+            action=action, id=plan.id, revision=plan.revision).pack())]
+    if admin:
+        rows = [button("edit_days", "days"), button("edit_price", "price"), button("toggle_plan", "toggle")]
+    else:
+        rows = [button("confirm_plan", "request")]
+    rows.append([nav_button("back", "admin_plans" if admin else "plans", lang)])
+    return markup(rows)

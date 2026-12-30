@@ -64,7 +64,12 @@ class PremiumTests(unittest.IsolatedAsyncioTestCase):
             await self.premium.set_username(2, "MY_NAME")
         with self.assertRaises(BotError):
             await self.premium.set_username(2, "bad")
+        self.assertEqual((await self.service.resolve_link("my_name")).telegram_id, 1)
         self.assertEqual((await self.service.resolve_link("u_my_name")).telegram_id, 1)
+        user = await self.service.resolve_link("my_name")
+        self.assertEqual(await self.premium.link_payload(user), "my_name")
+        with self.assertRaises(BotError):
+            await self.premium.set_username(2, "u_other")
         await self.premium.set_username(1, "another_name")
         self.assertIsNone(await self.service.resolve_link("u_my_name"))
         with self.assertRaises(BotError):
@@ -79,3 +84,34 @@ class PremiumTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.premium.status(3)).request_status, "rejected")
         await self.premium.request(3)
         self.assertEqual(len((await self.premium.requests(999, 0))[0]), 1)
+
+
+    async def test_plans_admin_snapshot_and_renewal(self):
+        plans = await self.premium.plans()
+        self.assertEqual([p.days for p in plans], [1, 3, 7, 30])
+        with self.assertRaises(BotError):
+            await self.premium.update_plan(1, 3, "price", 1000)
+        await self.premium.update_plan(999, 3, "price", 15000)
+        plan = await self.premium.plan(3)
+        old_revision = plan.revision
+        await self.premium.update_plan(999, 3, "days", 4)
+        with self.assertRaises(BotError):
+            await self.premium.request(1, 3, old_revision)
+        plan = await self.premium.plan(3)
+        await self.premium.request(1, 3, plan.revision)
+        await self.premium.update_plan(999, 3, "days", 9)
+        requests, _ = await self.premium.requests(999, 0)
+        self.assertEqual((requests[0].order.days, requests[0].order.price_uzs), (4, 15000))
+        await self.premium.review(999, requests[0].id, True)
+        expiry = (await self.premium.status(1)).expires_at
+        self.assertTrue(timedelta(days=3, hours=23) < expiry - utc_now() <= timedelta(days=4))
+        await self.premium.request(1, 1)
+        requests, _ = await self.premium.requests(999, 0)
+        await self.premium.review(999, requests[0].id, True)
+        self.assertEqual((await self.premium.status(1)).expires_at, expiry + timedelta(days=1))
+        await self.premium.update_plan(999, 3, "toggle")
+        self.assertNotIn(3, [p.id for p in await self.premium.plans()])
+        with self.assertRaises(BotError):
+            await self.premium.request(2, 3)
+        with self.assertRaises(BotError):
+            await self.premium.update_plan(999, 3, "days", 0)

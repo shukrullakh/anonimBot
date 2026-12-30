@@ -10,7 +10,7 @@ from aiogram.types import Update, User as TelegramUser
 from bot import handle_error
 from database.engine import Database
 from handlers.main import router
-from keyboards.inline import MessageAction, LanguageAction, AdminAction, PremiumAction, ReviewAction
+from keyboards.inline import MessageAction, LanguageAction, AdminAction, PremiumAction, ReviewAction, PlanAction
 from services.messaging import MessagingService
 
 
@@ -107,14 +107,25 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.message(303, f"/start {alice.link_code}")
         await self.media(303, "video")
         self.assertTrue(any(isinstance(c, SendVideo) and c.chat_id == 101 for c in self.bot.calls))
-        await self.callback(303, PremiumAction(action="request").pack())
+        await self.callback(303, PremiumAction(action="plans").pack())
+        plan = await self.service.premium.plan(3)
+        await self.callback(303, PlanAction(action="request", id=3, revision=plan.revision).pack())
         requests, _ = await self.service.premium.requests(101, 0)
         self.assertEqual(len(requests), 1)
+        self.assertEqual(requests[0].order.days, 3)
         await self.callback(101, ReviewAction(action="approve", id=requests[0].id).pack())
         await self.callback(303, PremiumAction(action="name").pack())
         await self.message(303, "cool_name")
         self.assertEqual((await self.service.premium.status(303)).username, "cool_name")
-        self.assertEqual((await self.service.resolve_link("u_cool_name")).telegram_id, 303)
+        self.assertEqual((await self.service.resolve_link("cool_name")).telegram_id, 303)
+        await self.callback(202, PlanAction(action="price", id=7).pack())
+        self.assertIsNone((await self.service.premium.plan(7)).price_uzs)
+        await self.callback(101, PlanAction(action="price", id=7).pack())
+        await self.message(101, "25000")
+        self.assertEqual((await self.service.premium.plan(7)).price_uzs, 25000)
+        await self.callback(101, PlanAction(action="days", id=7).pack())
+        await self.message(101, "8")
+        self.assertEqual((await self.service.premium.plan(7)).days, 8)
 
     async def media(self, uid, kind):
         self.n += 1

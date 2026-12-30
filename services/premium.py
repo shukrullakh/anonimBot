@@ -9,10 +9,11 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from database.models import PremiumProfile, PremiumRequest, UsernameReservation, User, utc_now
+from database.models import PremiumOrder, PremiumPlan, PremiumProfile, PremiumRequest, UsernameReservation, User, utc_now
 from services.errors import BotError
 
 PREMIUM_DAYS = 30
+DEFAULT_PLANS = (1, 3, 7, 30)
 REQUEST_PAGE_SIZE = 5
 USERNAME_PATTERN = re.compile(r"[a-z][a-z0-9_]{4,19}\Z")
 RESERVED = frozenset({"admin", "administrator", "support", "anonimbot", "telegram",
@@ -50,19 +51,68 @@ class PremiumService:
         if not (await self.status(user_id)).active:
             raise BotError("err_premium")
 
-    async def request(self, user_id: int) -> None:
+    async def ensure_plans(self) -> None:
+        async with self.lock, self.sessions.begin() as session:
+            for days in DEFAULT_PLANS:
+                if await session.get(PremiumPlan, days) is None:
+                    session.add(PremiumPlan(id=days, days=days, enabled=True, revision=1))
+
+    async def plans(self, admin_id: int | None = None) -> list[PremiumPlan]:
+        if admin_id is not None:
+            self._admin(admin_id)
+        await self.ensure_plans()
+        async with self.sessions() as session:
+            query = select(PremiumPlan).order_by(PremiumPlan.id)
+            if admin_id is None:
+                query = query.where(PremiumPlan.enabled.is_(True))
+            return list(await session.scalars(query))
+
+    async def plan(self, plan_id: int) -> PremiumPlan:
+        await self.ensure_plans()
+        async with self.sessions() as session:
+            plan = await session.get(PremiumPlan, plan_id)
+            if not plan:
+                raise BotError("err_plan")
+            return plan
+
+    async def update_plan(self, admin_id: int, plan_id: int, field: str,
+                          value: int | None = None) -> None:
+        self._admin(admin_id)
+        await self.ensure_plans()
+        async with self.lock, self.sessions.begin() as session:
+            plan = await session.get(PremiumPlan, plan_id)
+            if not plan:
+                raise BotError("err_plan")
+            if field == "toggle":
+                plan.enabled = not plan.enabled
+            elif field == "days" and value is not None and 1 <= value <= 3650:
+                plan.days = value
+            elif field == "price" and (value is None or 0 <= value <= 1_000_000_000_000):
+                plan.price_uzs = value
+            else:
+                raise BotError("err_plan_value")
+            plan.revision += 1
+
+    async def request(self, user_id: int, plan_id: int = 30, revision: int | None = None) -> None:
+        await self.ensure_plans()
         async with self.lock, self.sessions.begin() as session:
             if not await session.get(User, user_id):
                 raise BotError("err_user")
-            profile = await session.get(PremiumProfile, user_id)
-            if profile and profile.expires_at and profile.expires_at > utc_now():
-                raise BotError("err_already_premium")
+            plan = await session.get(PremiumPlan, plan_id)
+            if not plan or not plan.enabled:
+                raise BotError("err_plan")
+            if revision is not None and revision != plan.revision:
+                raise BotError("err_plan_changed")
             pending = await session.scalar(select(PremiumRequest.id).where(
                 PremiumRequest.user_id == user_id, PremiumRequest.status == "pending"
             ).limit(1))
             if pending:
                 raise BotError("err_pending")
-            session.add(PremiumRequest(user_id=user_id, status="pending"))
+            request = PremiumRequest(user_id=user_id, status="pending")
+            session.add(request)
+            await session.flush()
+            session.add(PremiumOrder(request_id=request.id, plan_id=plan.id,
+                                     days=plan.days, price_uzs=plan.price_uzs))
 
     async def requests(self, admin_id: int, page: int) -> tuple[list[PremiumRequest], bool]:
         self._admin(admin_id)
@@ -92,7 +142,7 @@ class PremiumService:
                     session.add(profile)
                 now = utc_now()
                 base = max(now, profile.expires_at) if profile.expires_at else now
-                profile.expires_at = base + timedelta(days=PREMIUM_DAYS)
+                profile.expires_at = base + timedelta(days=request.order.days if request.order else PREMIUM_DAYS)
             request.status = "approved" if approve else "rejected"
             return request.user_id
 
@@ -100,6 +150,8 @@ class PremiumService:
         username = value.strip().removeprefix("@").lower()
         if not USERNAME_PATTERN.fullmatch(username) or username in RESERVED:
             raise BotError("err_username")
+        if username.startswith("u_"):
+            raise BotError("err_username_prefix")
         try:
             async with self.lock, self.sessions.begin() as session:
                 profile = await session.get(PremiumProfile, user_id)
@@ -119,7 +171,10 @@ class PremiumService:
     async def link_payload(self, user: User) -> str:
         status = await self.status(user.telegram_id)
         # A previously shared username link continues to work after expiry.
-        return f"u_{status.username}" if status.username else user.link_code
+        # The u_ namespace is reserved for links shared by older versions.
+        if status.username and not status.username.startswith("u_"):
+            return status.username
+        return user.link_code
 
     async def resolve_username(self, username: str) -> User | None:
         if not USERNAME_PATTERN.fullmatch(username):
