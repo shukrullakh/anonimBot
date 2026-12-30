@@ -1,11 +1,13 @@
 # AnonimBot
 
-A Telegram bot for exchanging anonymous text messages through personal links. Built with Python 3.12+, aiogram 3, SQLAlchemy 2, and an asynchronous database driver. SQLite is the default database. PostgreSQL is available as an optional configuration.
+A Telegram bot for exchanging anonymous text messages, photos, and videos through personal links. Built with Python 3.12+, aiogram 3, SQLAlchemy 2, and an asynchronous database driver. SQLite is the default database. PostgreSQL is available as an optional configuration.
 
 ## Features
 
 - Register with `/start` and receive a unique personal link.
-- Open another user's link to send them a text message.
+- Open another user's link to send text, a photo, or a video.
+- Choose Uzbek, Russian, or English from the language menu.
+- Manage media, maintenance mode, and rate limits from an administrator panel.
 - Receive anonymous notifications and reply through inline buttons.
 - Browse sent and received messages with `/inbox`.
 - Block and unblock contacts, and report incoming messages.
@@ -65,6 +67,7 @@ Edit `.env` and set your token locally.
 ```dotenv
 BOT_TOKEN=your_bot_token_here
 DATABASE_URL=
+ADMIN_IDS=
 ```
 
 Keep the token out of source control and do not share it in chat or logs. On macOS and Linux, restrict access to the file with `chmod 600 .env`. Environment variables take precedence over values in `.env`.
@@ -89,17 +92,36 @@ The bot uses long polling. Press Ctrl+C to stop it. Run only one polling process
 | `/inbox` | Browse received and sent messages. Select a message to see it and its actions. |
 | `/blocks` | List blocked contacts and remove a block. |
 | `/cancel` | Cancel the current message draft. |
+| `/settings` or `/language` | Select Uzbek, Russian, or English. |
+| `/myid` | Show your own Telegram ID in your private chat. |
+| `/admin` | Open bot management if your ID is in `ADMIN_IDS`. |
 
 To try the full flow, use two Telegram accounts.
 
 1. Open the bot with account A and run `/start`.
-2. Open A's personal link with account B and send a text message.
+2. Open A's personal link with account B and send text, a photo, or a video.
 3. Check that A receives an anonymous notification.
 4. Select **Javob berish** to reply. B should receive the reply.
 5. Use **Bloklash** to block the other contact. New messages in either direction should be rejected until the block is removed with `/blocks`.
 6. Use **Shikoyat** on a received message to save a report.
 
-Only text messages are supported, up to 2,000 characters. A blocked contact is identified internally, so the bot can enforce the block without displaying their Telegram ID.
+Text messages can contain up to 2,000 characters. Photos and videos may include Telegram captions. Send photos and videos individually; albums are not supported as a single submission. A blocked contact is identified internally, so the bot can enforce the block without displaying their Telegram ID.
+
+## Media handling
+
+The bot sends photos and videos using Telegram's `file_id`. It does not download or store media bytes in the database. The database stores the file ID, media type, caption, and message metadata so history, replies, and reports continue to work. Media remains hosted by Telegram. The bot sends a new message without forward attribution. Captions and the media itself may still contain identifying information supplied by the sender.
+
+## Administrator setup
+
+1. Open the bot in a private chat and run `/myid` using the account you want to authorize.
+2. Add that number to `ADMIN_IDS` in your local `.env`. Separate multiple IDs with commas, for example `ADMIN_IDS=123456789,987654321`.
+3. Restart the bot. Authorized accounts can open `/admin` or find the admin panel under `/settings`.
+
+The panel can enable or disable new photo/video submissions, toggle maintenance mode, and cycle the per-minute sending limit through 3, 5, 10, and 20. Maintenance mode blocks new messages for everyone while leaving history and settings available. Changes are stored in the database. Admin access is checked on every settings update. Telegram group administrator status does not grant access to this private bot panel. If `ADMIN_IDS` is empty, nobody has admin access.
+
+## Language selection
+
+The bot supports Uzbek, Russian, and English. New users get a supported Telegram language when available, with English as the fallback for other reported languages. Existing users without a saved preference may see Uzbek until they select a language. Use `/settings` or `/language` to save a preference. Notifications and buttons use the recipient's saved language.
 
 ## Review reports
 
@@ -109,7 +131,7 @@ The bot operator can review saved reports from the project directory.
 python -m services.review_reports
 ```
 
-This prints report timestamps, internal message references, and message text. Treat the output as private. Reports remain in the database until an operator manages them separately.
+This prints report timestamps, internal message references, message types, and text or captions. Treat the output as private. Reports remain in the database until an operator manages them separately.
 
 ## Tests
 
@@ -149,7 +171,7 @@ The message is saved before notification delivery. The recipient can open `/inbo
 
 ### Database errors
 
-Check that the process can write to the project directory or the configured database location. Back up the database before changing its schema. Startup creates missing tables but does not apply schema migrations to existing tables.
+Check that the process can write to the project directory or the configured database location. Back up the database before changing its schema. Startup creates missing tables, including the media, preferences, and settings tables. It does not apply schema migrations to existing tables. Back up the database before upgrading.
 
 ## PostgreSQL
 

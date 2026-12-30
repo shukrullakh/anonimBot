@@ -101,3 +101,36 @@ class MessagingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((len(first), more, len(second), last), (5, True, 1, False))
         with self.assertRaises(BotError):
             await self.service.history(202, -1)
+
+    async def test_media_history_and_duplicate(self):
+        item = await self.service.send(101, 202, "caption", "photo", "telegram-file-1")
+        loaded = await self.service.get_message(202, item.id)
+        self.assertEqual((loaded.media.kind, loaded.media.file_id), ("photo", "telegram-file-1"))
+        with self.assertRaises(BotError):
+            await self.service.send(101, 202, "caption", "photo", "telegram-file-1")
+        video = await self.service.send(101, 202, "", "video", "telegram-file-2")
+        self.assertEqual(video.media.kind, "video")
+        await self.service.report(202, video.id)
+        rows, _ = await self.service.history(202, 0)
+        self.assertEqual({row.media.kind for row in rows}, {"photo", "video"})
+
+    async def test_language_admin_and_settings(self):
+        admin = MessagingService(self.db.sessions, frozenset({101}))
+        await admin.set_language(202, "ru")
+        self.assertEqual(await admin.language(202), "ru")
+        with self.assertRaises(BotError):
+            await admin.update_setting(202, "maintenance")
+        settings = await admin.update_setting(101, "media")
+        self.assertFalse(settings.media_enabled)
+        with self.assertRaises(BotError):
+            await admin.send(101, 202, "", "photo", "file")
+        await admin.send(101, 202, "Text works")
+        await admin.update_setting(101, "maintenance")
+        with self.assertRaises(BotError):
+            await admin.send(101, 202, "Blocked by maintenance")
+        await admin.update_setting(101, "maintenance")
+        settings = await admin.update_setting(101, "rate")
+        self.assertEqual(settings.rate_limit, 10)
+        fresh = MessagingService(self.db.sessions)
+        self.assertEqual((await fresh.settings()).rate_limit, 10)
+        self.assertEqual(await fresh.language(202), "ru")

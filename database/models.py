@@ -5,7 +5,7 @@ from secrets import token_urlsafe
 from uuid import uuid4
 
 from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, String, Text
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 def utc_now() -> datetime:
@@ -37,6 +37,7 @@ class Message(Base):
     sender_id: Mapped[int] = mapped_column(ForeignKey("users.telegram_id"), nullable=False)
     recipient_id: Mapped[int] = mapped_column(ForeignKey("users.telegram_id"), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
+    media: Mapped["Media | None"] = relationship(lazy="selectin", uselist=False, cascade="all, delete-orphan")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
 
@@ -55,3 +56,27 @@ class Report(Base):
     message_id: Mapped[str] = mapped_column(ForeignKey("messages.id"), primary_key=True)
     reporter_id: Mapped[int] = mapped_column(ForeignKey("users.telegram_id"), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+
+
+class UserPreference(Base):
+    __tablename__ = "user_preferences"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.telegram_id"), primary_key=True)
+    language: Mapped[str] = mapped_column(String(2), nullable=False)
+
+
+class Media(Base):
+    __tablename__ = "message_media"
+
+    message_id: Mapped[str] = mapped_column(ForeignKey("messages.id"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8), nullable=False)
+    file_id: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class AppSettings(Base):
+    __tablename__ = "app_settings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    media_enabled: Mapped[bool] = mapped_column(default=True, nullable=False)
+    maintenance: Mapped[bool] = mapped_column(default=False, nullable=False)
+    rate_limit: Mapped[int] = mapped_column(default=5, nullable=False)

@@ -12,26 +12,39 @@ from config import load_settings
 from database.engine import Database
 from handlers.main import router
 from services.errors import BotError
+from services.i18n import normalize, tr
 from services.messaging import MessagingService
 
 logger = logging.getLogger(__name__)
 
 
-async def handle_error(event: ErrorEvent, bot: Bot) -> bool:
+async def handle_error(event: ErrorEvent, messaging: MessagingService) -> bool:
     error = event.exception
+    update = event.update
+    user = update.callback_query.from_user if update.callback_query else (
+        update.message.from_user if update.message else None)
+    lang = normalize(user.language_code) if user else "uz"
+    if user:
+        try:
+            lang = await messaging.language(user.id, user.language_code)
+        except Exception:
+            pass
     if isinstance(error, BotError):
-        text = str(error)
+        try:
+            text = tr(str(error), lang)
+        except KeyError:
+            text = tr("err_generic", lang)
     else:
-        # Xabar matni, token va ichki ID larni logga yozmaymiz.
-        logger.error("Update xatosi: %s", type(error).__name__)
-        text = "Xatolik yuz berdi. Keyinroq qayta urinib ko‘ring."
+        # Never log message contents, tokens, or internal IDs.
+        logger.error("Update error: %s", type(error).__name__)
+        text = tr("err_generic", lang)
     try:
-        if event.update.callback_query:
-            await event.update.callback_query.answer(text, show_alert=True)
-        elif event.update.message:
-            await event.update.message.answer(text)
+        if update.callback_query:
+            await update.callback_query.answer(text, show_alert=True)
+        elif update.message:
+            await update.message.answer(text)
     except Exception as exc:
-        logger.warning("Xato xabari yetkazilmadi: %s", type(exc).__name__)
+        logger.warning("Could not deliver error message: %s", type(exc).__name__)
     return True
 
 
@@ -48,7 +61,7 @@ async def main() -> None:
         dispatcher = Dispatcher()
         dispatcher.include_router(router)
         dispatcher.errors.register(handle_error)
-        await dispatcher.start_polling(bot, messaging=MessagingService(database.sessions))
+        await dispatcher.start_polling(bot, messaging=MessagingService(database.sessions, settings.admin_ids))
     finally:
         await database.close()
 

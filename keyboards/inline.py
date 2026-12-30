@@ -1,10 +1,11 @@
-"""Inline tugmalar. Callback ichida Telegram ID saqlanmaydi."""
+"""Ko‘p tilli inline menyular."""
 
 from aiogram.filters.callback_data import CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from database.models import Block, Message
-from services.messaging import PAGE_SIZE
+from services.i18n import LANG_NAMES, LANGUAGES, tr
+from services.messaging import BotSettings, PAGE_SIZE
 
 
 class MessageAction(CallbackData, prefix="m"):
@@ -18,47 +19,93 @@ class Navigation(CallbackData, prefix="n"):
     page: int = 0
 
 
-def message_actions(message: Message, user_id: int, page: int = 0) -> InlineKeyboardMarkup:
-    def button(label: str, action: str) -> InlineKeyboardButton:
-        return InlineKeyboardButton(text=label, callback_data=MessageAction(
+class LanguageAction(CallbackData, prefix="l"):
+    language: str
+
+
+class AdminAction(CallbackData, prefix="a"):
+    action: str
+
+
+def markup(rows: list[list[InlineKeyboardButton]]) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def nav_button(key: str, action: str, lang: str, page: int = 0) -> InlineKeyboardButton:
+    return InlineKeyboardButton(text=tr(key, lang), callback_data=Navigation(action=action, page=page).pack())
+
+
+def home_keyboard(lang: str) -> InlineKeyboardMarkup:
+    return markup([
+        [nav_button("link", "link", lang), nav_button("inbox", "inbox", lang)],
+        [nav_button("settings", "settings", lang), nav_button("blocks", "blocks", lang)],
+    ])
+
+
+def settings_keyboard(lang: str, admin: bool) -> InlineKeyboardMarkup:
+    rows = [[nav_button("language", "language", lang)]]
+    if admin:
+        rows.append([nav_button("admin", "admin", lang)])
+    rows.append([nav_button("back", "home", lang)])
+    return markup(rows)
+
+
+def language_keyboard(lang: str) -> InlineKeyboardMarkup:
+    rows = [[InlineKeyboardButton(text=LANG_NAMES[code], callback_data=LanguageAction(language=code).pack())]
+            for code in LANGUAGES]
+    return markup(rows + [[nav_button("back", "settings", lang)]])
+
+
+def admin_keyboard(lang: str, settings: BotSettings) -> InlineKeyboardMarkup:
+    def button(key: str, action: str, value: str) -> list[InlineKeyboardButton]:
+        return [InlineKeyboardButton(text=f"{tr(key, lang)} · {value}",
+                                    callback_data=AdminAction(action=action).pack())]
+    return markup([
+        button("media_setting", "media", tr("on" if settings.media_enabled else "off", lang)),
+        button("maintenance", "maintenance", tr("on" if settings.maintenance else "off", lang)),
+        button("rate", "rate", str(settings.rate_limit)),
+        [nav_button("back", "settings", lang)],
+    ])
+
+
+def message_actions(message: Message, user_id: int, page: int = 0,
+                    lang: str = "uz") -> InlineKeyboardMarkup:
+    def button(key: str, action: str) -> InlineKeyboardButton:
+        return InlineKeyboardButton(text=tr(key, lang), callback_data=MessageAction(
             action=action, id=message.id, page=page
         ).pack())
-
-    rows = [[button("↩️ Javob berish", "reply"), button("🚫 Bloklash", "block")]]
+    rows = [[button("reply", "reply"), button("block", "block")]]
     if message.recipient_id == user_id:
-        rows.append([button("⚑ Shikoyat", "report")])
-    rows.append([InlineKeyboardButton(text="📥 Tarix", callback_data=Navigation(
-        action="inbox", page=page
-    ).pack())])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+        rows.append([button("report", "report")])
+    rows.append([nav_button("history", "inbox", lang, page)])
+    return markup(rows)
 
 
 def navigation_row(action: str, page: int, has_next: bool) -> list[list[InlineKeyboardButton]]:
     row = []
-    if page > 0:
-        row.append(InlineKeyboardButton(text="⬅️", callback_data=Navigation(
-            action=action, page=page - 1
-        ).pack()))
-    if has_next:
-        row.append(InlineKeyboardButton(text="➡️", callback_data=Navigation(
-            action=action, page=page + 1
-        ).pack()))
+    for label, target in (("⬅️", page - 1), ("➡️", page + 1)):
+        if (label == "⬅️" and page > 0) or (label == "➡️" and has_next):
+            row.append(InlineKeyboardButton(text=label, callback_data=Navigation(action=action, page=target).pack()))
     return [row] if row else []
 
 
-def inbox_keyboard(messages: list[Message], user_id: int, page: int, has_next: bool) -> InlineKeyboardMarkup:
+def inbox_keyboard(messages: list[Message], user_id: int, page: int, has_next: bool,
+                   lang: str = "uz") -> InlineKeyboardMarkup:
     rows = []
     for message in messages:
         direction = "📩" if message.recipient_id == user_id else "📤"
         preview = " ".join(message.body.split())[:35]
+        if message.media:
+            preview = f"{tr('media_' + message.media.kind, lang)} {preview}".strip()
         rows.append([InlineKeyboardButton(text=f"{direction} {preview}", callback_data=MessageAction(
             action="view", id=message.id, page=page
         ).pack())])
-    return InlineKeyboardMarkup(inline_keyboard=rows + navigation_row("inbox", page, has_next))
+    return markup(rows + navigation_row("inbox", page, has_next))
 
 
-def blocks_keyboard(blocks: list[Block], page: int, has_next: bool) -> InlineKeyboardMarkup:
-    rows = [[InlineKeyboardButton(text=f"Blokdan chiqarish {page * PAGE_SIZE + i + 1}",
+def blocks_keyboard(blocks: list[Block], page: int, has_next: bool,
+                    lang: str = "uz") -> InlineKeyboardMarkup:
+    rows = [[InlineKeyboardButton(text=f"{tr('unblock', lang)} {page * PAGE_SIZE + i + 1}",
         callback_data=MessageAction(action="unblock", id=block.id, page=page).pack())]
         for i, block in enumerate(blocks)]
-    return InlineKeyboardMarkup(inline_keyboard=rows + navigation_row("blocks", page, has_next))
+    return markup(rows + navigation_row("blocks", page, has_next))

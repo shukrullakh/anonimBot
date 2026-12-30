@@ -1,4 +1,4 @@
-"""Foydalanuvchiga xavfsiz ko‘rsatiladigan biznes xatolari."""
+"""Errors carry translation keys, never private message content."""
 
 
 class BotError(Exception):

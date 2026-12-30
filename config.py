@@ -13,6 +13,7 @@ BASE_DIR = Path(__file__).resolve().parent
 class Settings:
     bot_token: str = field(repr=False)
     database_url: str = field(repr=False)
+    admin_ids: frozenset[int] = field(default_factory=frozenset, repr=False)
 
 
 def load_settings() -> Settings:
@@ -24,4 +25,11 @@ def load_settings() -> Settings:
 
     default_database = f"sqlite+aiosqlite:///{BASE_DIR / 'anonim_bot.db'}"
     database_url = os.getenv("DATABASE_URL", "").strip() or default_database
-    return Settings(bot_token=token, database_url=database_url)
+    raw_admins = os.getenv("ADMIN_IDS", "").strip()
+    try:
+        admin_ids = frozenset(int(part.strip()) for part in raw_admins.split(",") if part.strip())
+        if any(uid <= 0 for uid in admin_ids):
+            raise ValueError
+    except ValueError:
+        raise ValueError("ADMIN_IDS must contain comma-separated positive integers.") from None
+    return Settings(bot_token=token, database_url=database_url, admin_ids=admin_ids)
