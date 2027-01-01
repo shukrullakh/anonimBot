@@ -12,7 +12,7 @@ from handlers.states import Compose, PaymentSupport, PlanEdit, PremiumName
 from keyboards.inline import (
     AdminAction, LanguageAction, MessageAction, Navigation, PlanAction, PremiumAction, ReviewAction, admin_keyboard,
     blocks_keyboard, home_keyboard, inbox_keyboard, language_keyboard,
-    message_actions, settings_keyboard, premium_keyboard, review_keyboard, plans_keyboard, plan_keyboard,
+    message_actions, settings_keyboard, premium_keyboard, review_keyboard, plans_keyboard, plan_keyboard, grant_review_keyboard,
 )
 from services.errors import BotError
 from services.i18n import LANGUAGES, normalize, tr
@@ -116,9 +116,9 @@ async def show_premium(message: Message, user_id: int, lang: str, messaging: Mes
             if status.request_status == "rejected":
                 lines.append(tr("premium_rejected", lang))
             lines.append(tr("premium_steps", lang))
-    lines.extend(["", tr("premium_features", lang), f"• {tr('premium_history', lang)}",
+    lines.extend(["", tr("grant_notice", lang), "", tr("premium_features", lang), f"• {tr('premium_history', lang)}",
                   f"• {tr('premium_name', lang)}"])
-    await panel(message, card(tr("premium", lang), "\n".join(lines)), premium_keyboard(lang, status), edit)
+    await panel(message, card(tr("premium", lang), "\n".join(lines)), premium_keyboard(lang, status, messaging.admin_username), edit)
 
 
 async def show_requests(message: Message, user_id: int, page: int, lang: str,
@@ -127,7 +127,7 @@ async def show_requests(message: Message, user_id: int, page: int, lang: str,
     if not requests:
         await panel(message, tr("no_requests", lang), review_keyboard([], lang, 0, False), edit)
         return
-    lines = [f"{page * 5 + i + 1}. {plan_label(req.order.days if req.order else 30, req.order.price_uzs if req.order else None, lang, legacy=True)}"
+    lines = [f"{page * 5 + i + 1}. {tr('grant_title', lang)} · {req.order.days if req.order else 30} {tr('day_unit', lang)}"
              f"\n{req.created_at:%Y-%m-%d %H:%M} UTC · {req.id}"
              for i, req in enumerate(requests)]
     await panel(message, card(tr("requests", lang), "\n".join(lines)),
@@ -135,25 +135,29 @@ async def show_requests(message: Message, user_id: int, page: int, lang: str,
 
 
 async def show_plans(message: Message, user_id: int, lang: str, messaging: MessagingService,
-                     admin: bool = False, edit: bool = False) -> None:
+                     admin: bool = False, edit: bool = False, method: str = "both") -> None:
     plans = await messaging.premium.plans(user_id if admin else None)
     text = card(tr("plans", lang), tr("no_plans", lang)) if not plans else card(tr("plans", lang))
-    await panel(message, text, plans_keyboard(plans, lang, admin), edit)
+    await panel(message, text, plans_keyboard(plans, lang, admin, method), edit)
 
 
 async def show_plan(message: Message, user_id: int, plan_id: int, lang: str,
-                    messaging: MessagingService, admin: bool = False) -> None:
+                    messaging: MessagingService, admin: bool = False, method: str = "both") -> None:
     if admin and not messaging.is_admin(user_id):
         raise BotError("err_admin")
     plan = await messaging.premium.plan(plan_id)
     if not admin and not plan.enabled:
         raise BotError("err_plan")
-    body = plan_label(plan.days, stars_amount(plan), lang)
-    if not admin and stars_amount(plan) is not None:
+    body = (f"⭐ {plan.days} {tr('day_unit', lang)}" if method == "grant"
+            else plan_label(plan.days, stars_amount(plan), lang))
+    if not admin and method != "grant" and stars_amount(plan) is not None:
         body += f"\n\n{tr('terms_notice', lang)}"
+    if not admin and method != "stars":
+        body += f"\n\n{tr('grant_contact_notice', lang)}"
     if admin:
         body += f"\n{tr('enabled' if plan.enabled else 'disabled', lang)}"
-    await panel(message, card(tr("plans", lang), body), plan_keyboard(plan, lang, admin), edit=True)
+    await panel(message, card(tr("plans", lang), body),
+                plan_keyboard(plan, lang, admin, method, messaging.admin_username), edit=True)
 
 
 async def deliver(bot: Bot, chat_id: int, item, lang: str, page: int = 0, history: bool = False, premium: bool = False) -> None:
@@ -319,9 +323,11 @@ async def cancel(message: Message, state: FSMContext, lang: str) -> None:
 async def premium_action(query: CallbackQuery, callback_data: PremiumAction, state: FSMContext,
                          messaging: MessagingService, lang: str) -> None:
     user_id = query.from_user.id
-    if callback_data.action in ("request", "plans"):
+    if callback_data.action in ("request", "plans", "stars_plans", "grant_plans"):
         await query.answer()
-        await show_plans(query.message, user_id, lang, messaging, edit=True)
+        method = {"stars_plans": "stars", "grant_plans": "grant"}.get(callback_data.action, "both")
+        await state.clear()
+        await show_plans(query.message, user_id, lang, messaging, edit=True, method=method)
     elif callback_data.action == "name":
         await messaging.premium.require(user_id)
         await state.clear()
@@ -338,9 +344,26 @@ async def plan_action(query: CallbackQuery, callback_data: PlanAction, state: FS
     user_id, action, plan_id = query.from_user.id, callback_data.action, callback_data.id
     if action in ("manage", "toggle", "days", "price") and not messaging.is_admin(user_id):
         raise BotError("err_admin")
-    if action in ("select", "manage"):
+    if action in ("select", "select_stars", "select_grant", "manage"):
         await query.answer()
-        await show_plan(query.message, user_id, plan_id, lang, messaging, admin=action == "manage")
+        method = {"select_stars": "stars", "select_grant": "grant"}.get(action, "both")
+        await show_plan(query.message, user_id, plan_id, lang, messaging, admin=action == "manage", method=method)
+    elif action == "grant":
+        if not messaging.admin_ids:
+            raise BotError("err_grant_unavailable")
+        request_id = await messaging.premium.request(user_id, plan_id, callback_data.revision, complimentary=True)
+        await query.answer(tr("grant_sent", lang))
+        await show_premium(query.message, user_id, lang, messaging, edit=True)
+        plan = await messaging.premium.plan(plan_id)
+        for admin_id in messaging.admin_ids:
+            admin_lang = await messaging.language(admin_id)
+            try:
+                await query.bot.send_message(admin_id,
+                    f"{tr('grant_title', admin_lang)} · {plan.days} {tr('day_unit', admin_lang)}\n"
+                    f"{tr('reference', admin_lang)}: {request_id}",
+                    reply_markup=grant_review_keyboard(request_id, admin_lang))
+            except TelegramAPIError:
+                pass
     elif action == "request":
         purchase = await messaging.stars.create(user_id, plan_id, callback_data.revision)
         await query.answer()

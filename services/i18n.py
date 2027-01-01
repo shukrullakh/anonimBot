@@ -6,6 +6,14 @@ LANG_NAMES = {"uz": "🇺🇿 O‘zbekcha", "ru": "🇷🇺 Русский", "en
 # Har bir qatorda o‘zbekcha, ruscha va inglizcha qiymatlar.
 TEXT = {
     "support_unavailable": ("To‘lov yordami hozir mavjud emas.", "Поддержка оплаты сейчас недоступна.", "Payment support is currently unavailable."),
+    "stars_method": ("⭐ Stars orqali", "⭐ Через Stars", "⭐ With Stars"),
+    "admin_method": ("👤 Admin orqali so‘rash", "👤 Запросить у администратора", "👤 Request from admin"),
+    "admin_contact": ("💬 Admin bilan bog‘lanish", "💬 Связаться с администратором", "💬 Contact admin"),
+    "err_grant_unavailable": ("Admin orqali so‘rov hozir mavjud emas.", "Запрос администратору сейчас недоступен.", "Admin requests are currently unavailable."),
+    "grant_contact_notice": ("Admin orqali so'rov yuborgandan so'ng so'rovingiz tasdiqlanishi uchun admin bilan bog'laning!", "После отправки запроса свяжитесь с администратором, чтобы он его одобрил!", "After submitting your request, contact the admin to have it approved!"),
+    "grant_notice": ("Admin bilan bog'laning. Admin tasdiqlasa Premium faollashadi.", "Свяжитесь с администратором. После его одобрения Премиум активируется.", "Contact the admin. Premium activates after approval."),
+    "grant_sent": ("✅ Admin tasdiqlashi uchun so‘rov yuborildi.", "✅ Запрос отправлен на одобрение.", "✅ Request sent for admin approval."),
+    "grant_title": ("👤 Bepul Premium so‘rovi", "👤 Запрос бесплатного премиума", "👤 Complimentary Premium request"),
     "agree_pay": ("✅ Roziman va Stars bilan to‘layman", "✅ Согласен и оплачиваю Stars", "✅ Agree and pay with Stars"),
     "stars_prompt": ("Stars narxini butun son bilan yuboring (1–1 000 000). Tozalash uchun - yuboring.", "Введите цену в Stars (1–1 000 000). Для сброса отправьте -.", "Enter a Stars price (1–1,000,000). Send - to clear it."),
     "terms_notice": ("To‘lash orqali /terms shartlariga rozilik bildirasiz.", "Оплачивая, вы соглашаетесь с /terms.", "By paying, you agree to /terms."),

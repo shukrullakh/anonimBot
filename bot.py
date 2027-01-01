@@ -61,7 +61,7 @@ async def main() -> None:
         dispatcher = Dispatcher()
         dispatcher.include_router(router)
         dispatcher.errors.register(handle_error)
-        await dispatcher.start_polling(bot, messaging=MessagingService(database.sessions, settings.admin_ids))
+        await dispatcher.start_polling(bot, messaging=MessagingService(database.sessions, settings.admin_ids, settings.admin_username))
     finally:
         await database.close()
 

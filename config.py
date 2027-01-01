@@ -1,6 +1,7 @@
 """AnonimBot konfiguratsiyasi."""
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -14,6 +15,7 @@ class Settings:
     bot_token: str = field(repr=False)
     database_url: str = field(repr=False)
     admin_ids: frozenset[int] = field(default_factory=frozenset, repr=False)
+    admin_username: str | None = None
 
 
 def load_settings() -> Settings:
@@ -32,4 +34,8 @@ def load_settings() -> Settings:
             raise ValueError
     except ValueError:
         raise ValueError("ADMIN_IDS must contain comma-separated positive integers.") from None
-    return Settings(bot_token=token, database_url=database_url, admin_ids=admin_ids)
+    username = os.getenv("ADMIN_USERNAME", "").strip().removeprefix("@")
+    if username and not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{4,31}", username):
+        raise ValueError("ADMIN_USERNAME must be a valid Telegram username.")
+    return Settings(bot_token=token, database_url=database_url, admin_ids=admin_ids,
+                    admin_username=username or None)

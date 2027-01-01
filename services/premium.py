@@ -104,7 +104,8 @@ class PremiumService:
                 raise BotError("err_plan_value")
             plan.revision += 1
 
-    async def request(self, user_id: int, plan_id: int = 30, revision: int | None = None) -> None:
+    async def request(self, user_id: int, plan_id: int = 30, revision: int | None = None,
+                      complimentary: bool = False) -> str:
         await self.ensure_plans()
         async with self.lock, self.sessions.begin() as session:
             if not await session.get(User, user_id):
@@ -123,7 +124,8 @@ class PremiumService:
             session.add(request)
             await session.flush()
             session.add(PremiumOrder(request_id=request.id, plan_id=plan.id,
-                                     days=plan.days, price_uzs=plan.price_uzs))
+                                     days=plan.days, price_uzs=None if complimentary else plan.price_uzs))
+            return request.id
 
     async def requests(self, admin_id: int, page: int) -> tuple[list[PremiumRequest], bool]:
         self._admin(admin_id)

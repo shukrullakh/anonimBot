@@ -132,14 +132,21 @@ def blocks_keyboard(blocks: list[Block], page: int, has_next: bool,
     return markup(rows + navigation_row("blocks", page, has_next))
 
 
-def premium_keyboard(lang: str, status: PremiumStatus) -> InlineKeyboardMarkup:
+def contact_row(lang: str, username: str | None) -> list[list[InlineKeyboardButton]]:
+    if not username:
+        return []
+    return [[InlineKeyboardButton(text=tr("admin_contact", lang), url=f"https://t.me/{username}")]]
+
+
+def premium_keyboard(lang: str, status: PremiumStatus, admin_username: str | None = None) -> InlineKeyboardMarkup:
     rows = []
     if status.active:
         rows.append([InlineKeyboardButton(text=tr("set_name", lang),
                     callback_data=PremiumAction(action="name").pack())])
         rows.append([nav_button("inbox", "inbox", lang)])
-    rows.append([InlineKeyboardButton(text=tr("plans", lang),
-                callback_data=PremiumAction(action="plans").pack())])
+    rows.append([InlineKeyboardButton(text=tr("stars_method", lang), callback_data=PremiumAction(action="stars_plans").pack()),
+                 InlineKeyboardButton(text=tr("admin_method", lang), callback_data=PremiumAction(action="grant_plans").pack())])
+    rows.extend(contact_row(lang, admin_username))
     rows.append([nav_button("back", "home", lang)])
     return markup(rows)
 
@@ -153,22 +160,42 @@ def review_keyboard(requests, lang: str, page: int, more: bool) -> InlineKeyboar
     return markup(rows + navigation_row("requests", page, more) + [[nav_button("back", "admin", lang)]])
 
 
-def plans_keyboard(plans: list[PremiumPlan], lang: str, admin: bool = False) -> InlineKeyboardMarkup:
+def plans_keyboard(plans: list[PremiumPlan], lang: str, admin: bool = False, method: str = "both") -> InlineKeyboardMarkup:
     rows = [[InlineKeyboardButton(
-        text=plan_label(plan.days, stars_amount(plan), lang) + (("" if not admin else (" ✅" if plan.enabled else " ⏸"))),
-        callback_data=PlanAction(action="manage" if admin else "select", id=plan.id).pack()
+        text=(f"⭐ {plan.days} {tr('day_unit', lang)}" if method == "grant" and not admin
+              else plan_label(plan.days, stars_amount(plan), lang)) + (("" if not admin else (" ✅" if plan.enabled else " ⏸"))),
+        callback_data=PlanAction(action="manage" if admin else
+                                  {"both": "select", "stars": "select_stars", "grant": "select_grant"}[method],
+                                  id=plan.id).pack()
     )] for plan in plans]
     rows.append([nav_button("back", "admin" if admin else "premium", lang)])
     return markup(rows)
 
 
-def plan_keyboard(plan: PremiumPlan, lang: str, admin: bool = False) -> InlineKeyboardMarkup:
+def plan_keyboard(plan: PremiumPlan, lang: str, admin: bool = False, method: str = "both",
+                  admin_username: str | None = None) -> InlineKeyboardMarkup:
     def button(key: str, action: str) -> list[InlineKeyboardButton]:
         return [InlineKeyboardButton(text=tr(key, lang), callback_data=PlanAction(
             action=action, id=plan.id, revision=plan.revision).pack())]
     if admin:
         rows = [button("edit_days", "days"), button("edit_price", "price"), button("toggle_plan", "toggle")]
     else:
-        rows = [button("agree_pay", "request")] if stars_amount(plan) is not None else []
-    rows.append([nav_button("back", "admin_plans" if admin else "plans", lang)])
+        rows = []
+        if method != "grant" and stars_amount(plan) is not None:
+            rows.append(button("agree_pay", "request"))
+        if method != "stars":
+            rows.append(button("admin_method", "grant"))
+            rows.extend(contact_row(lang, admin_username))
+    if not admin and method in ("grant", "stars"):
+        rows.append([InlineKeyboardButton(text=tr("back", lang),
+                    callback_data=PremiumAction(action=f"{method}_plans").pack())])
+    else:
+        rows.append([nav_button("back", "admin_plans" if admin else "plans", lang)])
     return markup(rows)
+
+
+
+def grant_review_keyboard(request_id: str, lang: str) -> InlineKeyboardMarkup:
+    return markup([[InlineKeyboardButton(text=tr(key, lang),
+                   callback_data=ReviewAction(action=action, id=request_id).pack())
+                   for key, action in (("approve", "approve"), ("reject", "reject"))]])

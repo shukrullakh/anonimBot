@@ -29,9 +29,11 @@ class BotSettings:
 
 class MessagingService:
     def __init__(self, sessions: async_sessionmaker[AsyncSession],
-                 admin_ids: frozenset[int] = frozenset()) -> None:
+                 admin_ids: frozenset[int] = frozenset(),
+                 admin_username: str | None = None) -> None:
         self.sessions = sessions
         self.admin_ids = admin_ids
+        self.admin_username = admin_username
         # Bitta bot jarayonida tekshirish va yozishni ketma-ket bajaradi.
         self._write_lock = asyncio.Lock()
         self.premium = PremiumService(sessions, admin_ids, self._write_lock)

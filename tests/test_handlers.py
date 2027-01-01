@@ -33,7 +33,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.db = Database(f"sqlite+aiosqlite:///{Path(self.temp.name) / 'test.db'}")
         await self.db.initialize()
-        self.service = MessagingService(self.db.sessions, frozenset({101}))
+        self.service = MessagingService(self.db.sessions, frozenset({101}), "test_admin")
         self.bot = FakeBot()
         for uid in (101, 202):
             await self.service.register(uid)
@@ -127,6 +127,28 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.callback(101, PlanAction(action="days", id=7).pack())
         await self.message(101, "8")
         self.assertEqual((await self.service.premium.plan(7)).days, 8)
+        await self.message(404, "/premium")
+        await self.callback(404, PremiumAction(action="grant_plans").pack())
+        listing = next(c for c in reversed(self.bot.calls) if isinstance(c, EditMessageText))
+        self.assertTrue(all("Stars" not in b.text for row in listing.reply_markup.inline_keyboard for b in row))
+        await self.callback(404, PlanAction(action="select_grant", id=30).pack())
+        detail = next(c for c in reversed(self.bot.calls) if isinstance(c, EditMessageText))
+        self.assertIn("Admin orqali so'rov yuborgandan so'ng so'rovingiz tasdiqlanishi uchun admin bilan bog'laning!", detail.text)
+        self.assertNotIn("Stars", detail.text)
+        self.assertTrue(any(b.url == "https://t.me/test_admin"
+                            for row in detail.reply_markup.inline_keyboard for b in row))
+        await self.callback(404, PremiumAction(action="stars_plans").pack())
+        stars = next(c for c in reversed(self.bot.calls) if isinstance(c, EditMessageText))
+        self.assertTrue(any("Stars" in b.text for row in stars.reply_markup.inline_keyboard for b in row))
+        plan = await self.service.premium.plan(1)
+        await self.callback(404, PlanAction(action="grant", id=1, revision=plan.revision).pack())
+        requests, _ = await self.service.premium.requests(101, 0)
+        self.assertEqual(requests[0].order.days, 1)
+        self.assertIsNone(requests[0].order.price_uzs)
+        await self.callback(202, ReviewAction(action="approve", id=requests[0].id).pack())
+        self.assertFalse((await self.service.premium.status(404)).active)
+        await self.callback(101, ReviewAction(action="approve", id=requests[0].id).pack())
+        self.assertTrue((await self.service.premium.status(404)).active)
 
     async def media(self, uid, kind):
         self.n += 1

@@ -125,6 +125,18 @@ The panel can review legacy Premium requests, configure Stars prices, enable or 
 
 The **Premium** button and `/premium` open the status screen. Active subscribers see their expiry date, message history access, and the option to set a unique username.
 
+### Complimentary admin access
+
+The Premium screen offers **Plans**, **Stars**, and **Request from admin**. A user can request complimentary access for a selected plan duration. An authorized admin approves or declines it under **/admin → Premium requests**, or from the notification sent to the admin. Approval adds the requested duration to existing access. No payment is collected by this request.
+
+To show the contact button, set the public Telegram username in the private `.env` file and restart the bot.
+
+```dotenv
+ADMIN_USERNAME=your_admin_username
+```
+
+Keep `ADMIN_IDS` configured with the Telegram IDs authorized to approve requests. The username only controls the contact link and does not grant admin access. Admins should start the bot to receive request notifications. Requests remain available in the admin panel if a notification cannot be delivered.
+
 ### Telegram Stars
 
 Open **/admin → Plans** to configure the duration and Stars price of each plan, or disable a plan. The initial durations are 1, 3, 7, and 30 days. The default prices are 10, 30, 70, and 300 Stars respectively, based on 10 Stars per day. Admins can change each price. A plan can be purchased once its Stars price is set and it is enabled. Enter `-` to clear the Stars price.
@@ -137,7 +149,7 @@ Users can open `/paysupport` to send a payment issue to the configured admins. A
 
 Payments and Telegram charge IDs are stored in `star_purchases`. Refunds are not automated. Operators must handle disputes and any refund through the Telegram Bot API and reconcile access in the database. Test the full payment flow in Telegram's dedicated test environment before accepting real payments.
 
-Legacy pending manual requests remain visible in **Premium requests** and retain their previous duration. New Stars purchases do not require admin approval.
+Complimentary requests and legacy pending requests appear in **Premium requests**. New Stars purchases do not require admin approval.
 
 ### Usernames and privacy
 
