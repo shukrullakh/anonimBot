@@ -32,6 +32,32 @@ class MessagingTests(unittest.IsolatedAsyncioTestCase):
         await self.db.close()
         self.temp.cleanup()
 
+    async def test_gifts_and_identity_privacy(self):
+        with self.assertRaises(BotError):
+            await self.service.premium.gift(101, 303, 7)
+        old = await self.service.send(101, 303, "Before", shared_first_name="Ali")
+        self.assertIsNone(old.identity)
+        expiry = await self.service.premium.gift(999, 303, 7)
+        extended = await self.service.premium.gift(999, 303, 1)
+        self.assertEqual(extended - expiry, timedelta(days=1))
+        with self.assertRaises(BotError):
+            await self.service.reveal_name(303, old.id)
+        anonymous = await self.service.send(101, 303, "Anonymous")
+        shared = await self.service.send(202, 303, "Shared", shared_first_name="  Dilnoza  ")
+        with self.assertRaises(BotError):
+            await self.service.reveal_name(303, anonymous.id)
+        self.assertEqual(await self.service.reveal_name(303, shared.id), "Dilnoza")
+        with self.assertRaises(BotError):
+            await self.service.reveal_name(202, shared.id)
+        async with self.db.sessions.begin() as session:
+            profile = await session.get(PremiumProfile, 303)
+            profile.expires_at = utc_now() - timedelta(seconds=1)
+        with self.assertRaises(BotError):
+            await self.service.reveal_name(303, shared.id)
+        keyboard = message_actions(shared, 303, premium=True)
+        self.assertTrue(any("m:reveal:" in b.callback_data for row in keyboard.inline_keyboard
+                            for b in row if b.callback_data))
+
     async def test_registration_link_and_persistence(self):
         again = await self.service.register(101)
         self.assertEqual(self.alice.link_code, again.link_code)

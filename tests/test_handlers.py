@@ -1,3 +1,4 @@
+import importlib
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -9,8 +10,8 @@ from aiogram.types import Update, User as TelegramUser
 
 from bot import handle_error
 from database.engine import Database
-from handlers.main import router
-from keyboards.inline import MessageAction, LanguageAction, AdminAction, PremiumAction, ReviewAction, PlanAction, Navigation, MediaPolicyAction
+import handlers.main as main_handlers
+from keyboards.inline import MessageAction, LanguageAction, AdminAction, PremiumAction, ReviewAction, PlanAction, Navigation, MediaPolicyAction, SendChoice
 from services.messaging import MessagingService
 
 
@@ -41,7 +42,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
             requests, _ = await self.service.premium.requests(101, 0)
             await self.service.premium.review(101, requests[0].id, True)
         self.dp = Dispatcher()
-        self.dp.include_router(router)
+        self.dp.include_router(importlib.reload(main_handlers).router)
         self.dp.errors.register(handle_error)
         self.n = 0
 
@@ -79,10 +80,12 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
                             for c in self.bot.calls))
         await self.message(202, f"/start {alice.link_code}")
         await self.message(202, "Salom")
+        await self.confirm(202)
         rows, _ = await self.service.history(101, 0)
         self.assertEqual(rows[0].body, "Salom")
         await self.callback(101, MessageAction(action="reply", id=rows[0].id).pack())
         await self.message(101, "Va alaykum")
+        await self.confirm(101)
         await self.message(202, "/inbox")
         rows, _ = await self.service.history(202, 0)
         self.assertEqual(len(rows), 2)
@@ -109,13 +112,16 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.callback(101, MediaPolicyAction(kind="photo").pack())
         await self.message(303, f"/start {alice.link_code}")
         await self.media(303, "photo")
+        await self.confirm(303)
         self.assertTrue(any(isinstance(c, SendPhoto) and c.chat_id == 101 for c in self.bot.calls))
         await self.message(303, f"/start {alice.link_code}")
         await self.media(303, "video")
+        await self.confirm(303)
         self.assertTrue(any(isinstance(c, SendVideo) and c.chat_id == 101 for c in self.bot.calls))
         for kind, method in (("sticker", SendSticker), ("voice", SendVoice)):
             await self.message(303, f"/start {alice.link_code}")
             await self.media(303, kind)
+            await self.confirm(303)
             self.assertTrue(any(isinstance(c, method) and c.chat_id == 101 for c in self.bot.calls))
 
         await self.service.premium.update_plan(101, 3, "stars", 50)
@@ -160,6 +166,44 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse((await self.service.premium.status(404)).active)
         await self.callback(101, ReviewAction(action="approve", id=requests[0].id).pack())
         self.assertTrue((await self.service.premium.status(404)).active)
+
+    async def confirm(self, uid, action="anon"):
+        prompt = next(c for c in reversed(self.bot.calls) if isinstance(c, SendMessage)
+                      and c.chat_id == uid and c.reply_markup
+                      and any(b.callback_data and b.callback_data.startswith("c:")
+                              for row in c.reply_markup.inline_keyboard for b in row))
+        data = next(b.callback_data for row in prompt.reply_markup.inline_keyboard for b in row
+                    if b.callback_data and b.callback_data.startswith("c:"))
+        nonce = SendChoice.unpack(data).nonce
+        await self.callback(uid, SendChoice(action=action, nonce=nonce).pack())
+
+    async def test_gifts_and_name_consent(self):
+        await self.message(202, "/gift7 303")
+        self.assertFalse((await self.service.premium.status(303)).active)
+        await self.message(101, "/gift7 303")
+        self.assertTrue((await self.service.premium.status(303)).active)
+        await self.message(101, "/gift1 303")
+        await self.message(101, "/gift30 303")
+        await self.message(303, f"/start {(await self.service.register(101)).link_code}")
+        await self.message(303, "Ism bilan")
+        await self.confirm(303, "name")
+        rows, _ = await self.service.history(101, 0)
+        item = rows[0]
+        self.assertEqual(await self.service.reveal_name(101, item.id), "User")
+        delivered = next(c for c in reversed(self.bot.calls) if isinstance(c, SendMessage) and c.chat_id == 101
+                         and c.reply_markup and any(b.callback_data and b.callback_data.startswith("m:reveal:")
+                         for row in c.reply_markup.inline_keyboard for b in row))
+        self.assertIsNotNone(delivered)
+        await self.callback(101, MessageAction(action="reveal", id=item.id).pack())
+        self.assertTrue(any(isinstance(c, AnswerCallbackQuery) and c.text == "User" and c.show_alert
+                            for c in self.bot.calls))
+        await self.message(303, f"/start {(await self.service.register(101)).link_code}")
+        await self.message(303, "Anonim")
+        await self.confirm(303)
+        rows, _ = await self.service.history(101, 0)
+        await self.callback(101, MessageAction(action="reveal", id=rows[0].id).pack())
+        self.assertTrue(any(isinstance(c, AnswerCallbackQuery) and c.show_alert
+                            and c.text != "User" for c in self.bot.calls))
 
     async def media(self, uid, kind):
         self.n += 1

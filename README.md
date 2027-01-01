@@ -92,6 +92,9 @@ The bot uses long polling. Press Ctrl+C to stop it. Run only one polling process
 | `/link` | Show your personal link again. |
 | `/inbox` | Browse received and sent messages with active Premium. |
 | `/premium` | View Premium status, request access, or set a username. |
+| `/gift1 <user_tg_id>` | Admin only. Gift one day of Premium. |
+| `/gift7 <user_tg_id>` | Admin only. Gift seven days of Premium. |
+| `/gift30 <user_tg_id>` | Admin only. Gift thirty days of Premium. |
 | `/blocks` | List blocked contacts and remove a block. |
 | `/cancel` | Cancel the current message draft. |
 | `/settings` or `/language` | Select Uzbek, Russian, or English. |
@@ -156,6 +159,12 @@ Users can open `/paysupport` to send a payment issue to the configured admins. A
 Payments and Telegram charge IDs are stored in `star_purchases`. Refunds are not automated. Operators must handle disputes and any refund through the Telegram Bot API and reconcile access in the database. Test the full payment flow in Telegram's dedicated test environment before accepting real payments.
 
 Complimentary requests and legacy pending requests appear in **Premium requests**. New Stars purchases do not require admin approval.
+
+### Admin gifts and first-name sharing
+
+Only IDs listed in `ADMIN_IDS` can issue gifts. A gift extends an existing active subscription or starts a new one. The recipient may start the bot later if they have not used it yet. Telegram may prevent the notification until they start the bot. Check the numeric ID carefully before gifting.
+
+When a recipient has active Premium at send time, the sender chooses whether to send anonymously or allow the recipient to see their Telegram first name. The recipient gets a **View first name** button on each new incoming message. Only the first name is shared, and only with the recipient while Premium is active. Anonymous sends do not share a name. Messages sent before Premium activation cannot be used to reveal a name. The bot does not share Telegram usernames or IDs through this feature. Message content and media can still identify their author.
 
 ### Usernames and privacy
 

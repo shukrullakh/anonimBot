@@ -5,6 +5,16 @@ LANG_NAMES = {"uz": "🇺🇿 O‘zbekcha", "ru": "🇷🇺 Русский", "en
 
 # Har bir qatorda o‘zbekcha, ruscha va inglizcha qiymatlar.
 TEXT = {
+    "gift_usage": ("Ishlatish /gift1 <user_tg_id>, /gift7 <user_tg_id> yoki /gift30 <user_tg_id>", "Формат /gift1 <user_tg_id>, /gift7 <user_tg_id> или /gift30 <user_tg_id>", "Usage /gift1 <user_tg_id>, /gift7 <user_tg_id> or /gift30 <user_tg_id>"),
+    "gift_done": ("✅ Premium sovg‘a qilindi.", "✅ Премиум подарен.", "✅ Premium gifted."),
+    "gift_received": ("🎁 Sizga Premium sovg‘a qilindi. Amal qilish muddati (UTC)", "🎁 Вам подарили Премиум. Действует до (UTC)", "🎁 You received Premium. Expires (UTC)"),
+    "send_choice": ("Qanday yuborasiz? Qabul qiluvchi Premium bo‘lsa, roziligingiz bilan faqat ismingizni ko‘ra oladi.", "Как отправить? Получатель с Премиумом сможет увидеть только ваше имя с вашего согласия.", "How would you like to send? A Premium recipient can see your first name only if you agree."),
+    "send_anon": ("🎭 Anonim yuborish", "🎭 Отправить анонимно", "🎭 Send anonymously"),
+    "send_name": ("👤 Ismimni ko‘rishga ruxsat berish", "👤 Разрешить показать моё имя", "👤 Allow viewing my first name"),
+    "cancel_send": ("❌ Bekor qilish", "❌ Отмена", "❌ Cancel"),
+    "reveal_name": ("👤 Yuboruvchi ismini ko‘rish", "👤 Посмотреть имя", "👤 View first name"),
+    "err_identity_unavailable": ("Yuboruvchi bu xabar uchun ismini ko‘rsatishga ruxsat bermagan.", "Отправитель не разрешил показать имя для этого сообщения.", "The sender did not share their first name for this message."),
+
     "support_unavailable": ("To‘lov yordami hozir mavjud emas.", "Поддержка оплаты сейчас недоступна.", "Payment support is currently unavailable."),
     "stars_method": ("⭐ Stars orqali", "⭐ Через Stars", "⭐ With Stars"),
     "admin_method": ("👤 Admin orqali so‘rash", "👤 Запросить у администратора", "👤 Request from admin"),

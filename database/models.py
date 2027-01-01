@@ -38,6 +38,7 @@ class Message(Base):
     recipient_id: Mapped[int] = mapped_column(ForeignKey("users.telegram_id"), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
     media: Mapped["Media | None"] = relationship(lazy="selectin", uselist=False, cascade="all, delete-orphan")
+    identity: Mapped["MessageIdentity | None"] = relationship(lazy="selectin", uselist=False, cascade="all, delete-orphan")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
 
@@ -161,3 +162,21 @@ class MediaPolicy(Base):
 
     kind: Mapped[str] = mapped_column(String(8), primary_key=True)
     access: Mapped[str] = mapped_column(String(12), nullable=False)
+
+
+class MessageIdentity(Base):
+    """Faqat yuboruvchi rozilik bergan ism saqlanadi."""
+    __tablename__ = "message_identities"
+
+    message_id: Mapped[str] = mapped_column(ForeignKey("messages.id"), primary_key=True)
+    first_name: Mapped[str | None] = mapped_column(String(128))
+
+
+class PremiumGift(Base):
+    __tablename__ = "premium_gifts"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: uuid4().hex)
+    admin_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    recipient_id: Mapped[int] = mapped_column(ForeignKey("users.telegram_id"), nullable=False)
+    days: Mapped[int] = mapped_column(nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)

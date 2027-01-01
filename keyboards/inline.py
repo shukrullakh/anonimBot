@@ -16,6 +16,11 @@ class MessageAction(CallbackData, prefix="m"):
     page: int = 0
 
 
+class SendChoice(CallbackData, prefix="c"):
+    action: str
+    nonce: str
+
+
 class Navigation(CallbackData, prefix="n"):
     action: str
     page: int = 0
@@ -93,6 +98,12 @@ def admin_keyboard(lang: str, settings: BotSettings) -> InlineKeyboardMarkup:
     ])
 
 
+def send_choice_keyboard(lang: str, nonce: str) -> InlineKeyboardMarkup:
+    return markup([[InlineKeyboardButton(text=tr(key, lang),
+        callback_data=SendChoice(action=action, nonce=nonce).pack())]
+        for key, action in (("send_anon", "anon"), ("send_name", "name"), ("cancel_send", "cancel"))])
+
+
 def message_actions(message: Message, user_id: int, page: int = 0,
                     lang: str = "uz", premium: bool = False) -> InlineKeyboardMarkup:
     def button(key: str, action: str) -> InlineKeyboardButton:
@@ -102,6 +113,8 @@ def message_actions(message: Message, user_id: int, page: int = 0,
     rows = [[button("reply", "reply"), button("block", "block")]]
     if message.recipient_id == user_id:
         rows.append([button("report", "report")])
+        if premium and message.identity is not None:
+            rows.append([button("reveal_name", "reveal")])
     if premium:
         rows.append([nav_button("history", "inbox", lang, page)])
     return markup(rows)

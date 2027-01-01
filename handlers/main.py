@@ -1,5 +1,7 @@
 """Telegram menus, commands and anonymous messaging."""
 
+from secrets import token_hex
+
 from aiogram import Bot, F, Router
 from aiogram.enums import ChatType
 from aiogram.exceptions import TelegramAPIError
@@ -10,8 +12,8 @@ from aiogram.types import CallbackQuery, LabeledPrice, Message, PreCheckoutQuery
 from handlers.localization import LocalizationMiddleware
 from handlers.states import Compose, PaymentSupport, PlanEdit, PremiumName
 from keyboards.inline import (
-    AdminAction, LanguageAction, MediaPolicyAction, MessageAction, Navigation, PlanAction, PremiumAction, ReviewAction, admin_keyboard,
-    blocks_keyboard, home_keyboard, inbox_keyboard, language_keyboard,
+    AdminAction, SendChoice, LanguageAction, MediaPolicyAction, MessageAction, Navigation, PlanAction, PremiumAction, ReviewAction, admin_keyboard,
+    send_choice_keyboard, blocks_keyboard, home_keyboard, inbox_keyboard, language_keyboard,
     message_actions, settings_keyboard, premium_keyboard, review_keyboard, plans_keyboard, plan_keyboard, grant_review_keyboard, media_access_keyboard,
 )
 from services.errors import BotError
@@ -324,6 +326,26 @@ async def admin(message: Message, messaging: MessagingService, lang: str) -> Non
     await show_admin(message, message.from_user.id, lang, messaging)
 
 
+@router.message(Command("gift1", "gift7", "gift30"))
+async def gift_command(message: Message, command: CommandObject, messaging: MessagingService,
+                       bot: Bot, lang: str) -> None:
+    if not messaging.is_admin(message.from_user.id):
+        raise BotError("err_admin")
+    raw = (command.args or "").strip()
+    if not raw.isascii() or not raw.isdigit() or len(raw) > 19 or not 0 < int(raw) < 2**63:
+        await message.answer(tr("gift_usage", lang))
+        return
+    recipient_id = int(raw)
+    days = {"gift1": 1, "gift7": 7, "gift30": 30}[command.command.lower()]
+    expires = await messaging.premium.gift(message.from_user.id, recipient_id, days)
+    await message.answer(tr("gift_done", lang))
+    recipient_lang = await messaging.language(recipient_id)
+    try:
+        await bot.send_message(recipient_id, f"{tr('gift_received', recipient_lang)} {expires:%Y-%m-%d %H:%M}")
+    except TelegramAPIError:
+        pass  # Gift is already saved even if Telegram cannot deliver the notification.
+
+
 @router.message(Command("cancel"))
 async def cancel(message: Message, state: FSMContext, lang: str) -> None:
     await state.clear()
@@ -489,6 +511,9 @@ async def message_action(query: CallbackQuery, callback_data: MessageAction, sta
     if action == "view":
         await query.answer()
         await deliver(bot, user_id, item, lang, callback_data.page, history=True, premium=True)
+    elif action == "reveal":
+        name = await messaging.reveal_name(user_id, item.id)
+        await query.answer(name, show_alert=True)
     elif action == "reply":
         other = item.sender_id if item.recipient_id == user_id else item.recipient_id
         await state.set_state(Compose.text)
@@ -566,8 +591,21 @@ async def compose(message: Message, state: FSMContext, messaging: MessagingServi
     elif message.text and message.text.startswith("/"):
         await message.answer(tr("unsupported", lang))
         return
-    item = await messaging.send(message.from_user.id, data["target"],
-                                message.text or message.caption or "", kind, file_id)
+    body = message.text or message.caption or ""
+    if (await messaging.premium.status(data["target"])).active:
+        nonce = token_hex(12)
+        await state.set_state(Compose.confirm)
+        await state.update_data(body=body, kind=kind, file_id=file_id, nonce=nonce)
+        await message.answer(tr("send_choice", lang), reply_markup=send_choice_keyboard(lang, nonce))
+        return
+    await finish_send(message, message.from_user.id, data["target"], body, kind, file_id,
+                      None, state, messaging, bot, lang)
+
+
+async def finish_send(message: Message, sender_id: int, target: int, body: str,
+                      kind: str | None, file_id: str | None, shared_name: str | None,
+                      state: FSMContext, messaging: MessagingService, bot: Bot, lang: str) -> None:
+    item = await messaging.send(sender_id, target, body, kind, file_id, shared_first_name=shared_name)
     await state.clear()
     try:
         recipient_lang = await messaging.language(item.recipient_id)
@@ -576,8 +614,26 @@ async def compose(message: Message, state: FSMContext, messaging: MessagingServi
     except TelegramAPIError:
         await message.answer(tr("saved", lang))
         return
-    sender_premium = (await messaging.premium.status(message.from_user.id)).active
-    await message.answer(tr("sent", lang), reply_markup=message_actions(item, message.from_user.id, lang=lang, premium=sender_premium))
+    sender_premium = (await messaging.premium.status(sender_id)).active
+    await message.answer(tr("sent", lang), reply_markup=message_actions(item, sender_id, lang=lang, premium=sender_premium))
+
+
+@router.callback_query(SendChoice.filter())
+async def confirm_send(query: CallbackQuery, callback_data: SendChoice, state: FSMContext,
+                       messaging: MessagingService, bot: Bot, lang: str) -> None:
+    data = await state.get_data()
+    if (await state.get_state() != Compose.confirm.state or data.get("nonce") != callback_data.nonce
+            or callback_data.action not in ("anon", "name", "cancel")):
+        raise BotError("err_state")
+    if callback_data.action == "cancel":
+        await state.clear()
+        await query.answer(tr("cancel_send", lang))
+        return
+    await query.answer()
+    await finish_send(query.message, query.from_user.id, data["target"], data["body"],
+                      data.get("kind"), data.get("file_id"),
+                      query.from_user.first_name if callback_data.action == "name" else None,
+                      state, messaging, bot, lang)
 
 
 @router.message(Compose.text)

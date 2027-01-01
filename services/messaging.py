@@ -7,7 +7,7 @@ from datetime import timedelta
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from database.models import (AppSettings, Block, Media, MediaPolicy, Message, PremiumProfile,
+from database.models import (AppSettings, Block, Media, MediaPolicy, Message, MessageIdentity, PremiumProfile,
                              Report, User, UserPreference, utc_now)
 from services.errors import BotError
 from services.i18n import LANGUAGES, normalize
@@ -145,7 +145,8 @@ class MessagingService:
             return await self._owned(session, user_id, message_id)
 
     async def send(self, sender_id: int, recipient_id: int, body: str,
-                   media_kind: str | None = None, file_id: str | None = None) -> Message:
+                   media_kind: str | None = None, file_id: str | None = None,
+                   shared_first_name: str | None = None) -> Message:
         body = body.strip()
         if media_kind is None:
             if not body or len(body) > MAX_TEXT or file_id:
@@ -192,12 +193,24 @@ class MessagingService:
                 duplicate_query = duplicate_query.where(~Message.media.has())
             if await session.scalar(duplicate_query.limit(1)):
                 raise BotError("err_duplicate")
-            message = Message(sender_id=sender_id, recipient_id=recipient_id, body=body, media=None)
+            message = Message(sender_id=sender_id, recipient_id=recipient_id, body=body, media=None, identity=None)
+            profile = await session.get(PremiumProfile, recipient_id)
+            if profile and profile.expires_at and profile.expires_at > utc_now():
+                name = " ".join((shared_first_name or "").split())[:128] or None
+                message.identity = MessageIdentity(first_name=name)
             if media_kind:
                 message.media = Media(kind=media_kind, file_id=file_id)
             session.add(message)
             await session.flush()
             return message
+
+    async def reveal_name(self, recipient_id: int, message_id: str) -> str:
+        await self.premium.require(recipient_id)
+        async with self.sessions() as session:
+            message = await self._owned(session, recipient_id, message_id)
+            if message.recipient_id != recipient_id or not message.identity or not message.identity.first_name:
+                raise BotError("err_identity_unavailable")
+            return message.identity.first_name
 
     async def history(self, user_id: int, page: int) -> tuple[list[Message], bool]:
         await self.premium.require(user_id)

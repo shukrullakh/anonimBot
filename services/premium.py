@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from database.models import PremiumOrder, PremiumPlan, PremiumProfile, PremiumRequest, StarsPrice, UsernameReservation, User, utc_now
+from database.models import PremiumGift, PremiumOrder, PremiumPlan, PremiumProfile, PremiumRequest, StarsPrice, UsernameReservation, User, utc_now
 from services.errors import BotError
 
 PREMIUM_DAYS = 30
@@ -158,6 +158,26 @@ class PremiumService:
                 profile.expires_at = base + timedelta(days=request.order.days if request.order else PREMIUM_DAYS)
             request.status = "approved" if approve else "rejected"
             return request.user_id
+
+    async def gift(self, admin_id: int, recipient_id: int, days: int) -> datetime:
+        self._admin(admin_id)
+        if days not in (1, 7, 30):
+            raise BotError("err_plan")
+        async with self.lock, self.sessions.begin() as session:
+            if not 0 < recipient_id < 2**63:
+                raise BotError("err_user")
+            if not await session.get(User, recipient_id):
+                session.add(User(telegram_id=recipient_id))
+                await session.flush()
+            profile = await session.get(PremiumProfile, recipient_id)
+            if profile is None:
+                profile = PremiumProfile(user_id=recipient_id)
+                session.add(profile)
+            now = utc_now()
+            base = max(now, profile.expires_at) if profile.expires_at else now
+            profile.expires_at = base + timedelta(days=days)
+            session.add(PremiumGift(admin_id=admin_id, recipient_id=recipient_id, days=days))
+            return profile.expires_at
 
     async def set_username(self, user_id: int, value: str) -> str:
         username = value.strip().removeprefix("@").lower()
