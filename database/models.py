@@ -154,3 +154,10 @@ class PaymentTicket(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.telegram_id"), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+
+
+class MediaPolicy(Base):
+    __tablename__ = "media_policies"
+
+    kind: Mapped[str] = mapped_column(String(8), primary_key=True)
+    access: Mapped[str] = mapped_column(String(12), nullable=False)

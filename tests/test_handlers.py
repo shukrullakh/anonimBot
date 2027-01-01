@@ -4,13 +4,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from aiogram import Bot, Dispatcher
-from aiogram.methods import AnswerCallbackQuery, GetMe, SendMessage, SendPhoto, SendVideo, EditMessageText, EditMessageReplyMarkup, SendInvoice, AnswerPreCheckoutQuery
+from aiogram.methods import AnswerCallbackQuery, GetMe, SendMessage, SendPhoto, SendVideo, SendSticker, SendVoice, EditMessageText, EditMessageReplyMarkup, SendInvoice, AnswerPreCheckoutQuery
 from aiogram.types import Update, User as TelegramUser
 
 from bot import handle_error
 from database.engine import Database
 from handlers.main import router
-from keyboards.inline import MessageAction, LanguageAction, AdminAction, PremiumAction, ReviewAction, PlanAction
+from keyboards.inline import MessageAction, LanguageAction, AdminAction, PremiumAction, ReviewAction, PlanAction, Navigation, MediaPolicyAction
 from services.messaging import MessagingService
 
 
@@ -23,7 +23,7 @@ class FakeBot(Bot):
         self.calls.append(method)
         if isinstance(method, GetMe):
             return TelegramUser(id=123456, is_bot=True, first_name="Bot", username="test_anonim_bot")
-        if isinstance(method, (SendMessage, AnswerCallbackQuery, SendPhoto, SendVideo, EditMessageText, EditMessageReplyMarkup, SendInvoice, AnswerPreCheckoutQuery)):
+        if isinstance(method, (SendMessage, AnswerCallbackQuery, SendPhoto, SendVideo, SendSticker, SendVoice, EditMessageText, EditMessageReplyMarkup, SendInvoice, AnswerPreCheckoutQuery)):
             return True
         raise AssertionError(type(method).__name__)
 
@@ -101,12 +101,23 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.callback(101, AdminAction(action="media").pack())
         self.assertFalse((await self.service.settings()).media_enabled)
         await self.callback(101, AdminAction(action="media").pack())
+        await self.callback(101, Navigation(action="media_access").pack())
+        await self.callback(202, MediaPolicyAction(kind="photo").pack())
+        self.assertEqual((await self.service.media_access(101))["photo"], "all")
+        await self.callback(101, MediaPolicyAction(kind="photo").pack())
+        self.assertEqual((await self.service.media_access(101))["photo"], "premium")
+        await self.callback(101, MediaPolicyAction(kind="photo").pack())
         await self.message(303, f"/start {alice.link_code}")
         await self.media(303, "photo")
         self.assertTrue(any(isinstance(c, SendPhoto) and c.chat_id == 101 for c in self.bot.calls))
         await self.message(303, f"/start {alice.link_code}")
         await self.media(303, "video")
         self.assertTrue(any(isinstance(c, SendVideo) and c.chat_id == 101 for c in self.bot.calls))
+        for kind, method in (("sticker", SendSticker), ("voice", SendVoice)):
+            await self.message(303, f"/start {alice.link_code}")
+            await self.media(303, kind)
+            self.assertTrue(any(isinstance(c, method) and c.chat_id == 101 for c in self.bot.calls))
+
         await self.service.premium.update_plan(101, 3, "stars", 50)
         await self.callback(303, PremiumAction(action="plans").pack())
         plan = await self.service.premium.plan(3)
@@ -152,8 +163,14 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
 
     async def media(self, uid, kind):
         self.n += 1
-        payload = {"photo": [{"file_id": "photo-file", "file_unique_id": "p", "width": 10, "height": 10}]} if kind == "photo" else {
-            "video": {"file_id": "video-file", "file_unique_id": "v", "width": 10, "height": 10, "duration": 1}}
+        payloads = {
+            "photo": {"photo": [{"file_id": "photo-file", "file_unique_id": "p", "width": 10, "height": 10}]},
+            "video": {"video": {"file_id": "video-file", "file_unique_id": "v", "width": 10, "height": 10, "duration": 1}},
+            "voice": {"voice": {"file_id": "voice-file", "file_unique_id": "a", "duration": 2}},
+            "sticker": {"sticker": {"file_id": "sticker-file", "file_unique_id": "s",
+                "type": "regular", "width": 10, "height": 10, "is_animated": False, "is_video": False}},
+        }
+        payload = payloads[kind]
         update = Update.model_validate({"update_id": self.n, "message": {
             "message_id": self.n, "date": datetime.now(timezone.utc),
             "chat": {"id": uid, "type": "private"},

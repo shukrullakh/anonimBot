@@ -6,7 +6,8 @@ from pathlib import Path
 from sqlalchemy import select
 
 from database.engine import Database
-from database.models import Message, Report
+from database.models import Message, PremiumProfile, Report, utc_now
+from datetime import timedelta
 from keyboards.inline import MessageAction, inbox_keyboard, message_actions
 from services.errors import BotError
 from services.messaging import MessagingService, RATE_LIMIT
@@ -117,6 +118,12 @@ class MessagingTests(unittest.IsolatedAsyncioTestCase):
         await self.service.report(202, video.id)
         rows, _ = await self.service.history(202, 0)
         self.assertEqual({row.media.kind for row in rows}, {"photo", "video"})
+        for kind in ("voice", "sticker"):
+            item = await self.service.send(101, 202, "", kind, f"{kind}-file")
+            loaded = await self.service.get_message(202, item.id)
+            self.assertEqual(loaded.media.kind, kind)
+            with self.assertRaises(BotError):
+                await self.service.send(101, 202, "", kind, f"{kind}-file")
 
     async def test_language_admin_and_settings(self):
         admin = MessagingService(self.db.sessions, frozenset({101}))
@@ -138,3 +145,29 @@ class MessagingTests(unittest.IsolatedAsyncioTestCase):
         fresh = MessagingService(self.db.sessions)
         self.assertEqual((await fresh.settings()).rate_limit, 10)
         self.assertEqual(await fresh.language(202), "ru")
+
+
+    async def test_per_media_access(self):
+        kinds = ("photo", "video", "voice", "sticker")
+        self.assertTrue(all(v == "all" for v in (await self.service.media_access(999)).values()))
+        with self.assertRaises(BotError):
+            await self.service.toggle_media_access(303, "photo")
+        with self.assertRaises(BotError):
+            await self.service.media_access(303)
+        for kind in kinds:
+            await self.service.toggle_media_access(999, kind)
+            with self.assertRaises(BotError):
+                await self.service.send(303, 202, "", kind, f"free-{kind}")
+            await self.service.send(101, 303, "", kind, f"premium-{kind}")
+        async with self.db.sessions.begin() as session:
+            profile = await session.get(PremiumProfile, 101)
+            profile.expires_at = utc_now() - timedelta(seconds=1)
+        with self.assertRaises(BotError):
+            await self.service.send(101, 202, "", "photo", "expired")
+        await self.service.toggle_media_access(999, "photo")
+        await self.service.send(303, 202, "", "photo", "now-free")
+        with self.assertRaises(BotError):
+            await self.service.send(303, 202, "", "video", "still-premium")
+        await self.service.update_setting(999, "media")
+        with self.assertRaises(BotError):
+            await self.service.send(101, 202, "", "photo", "disabled")

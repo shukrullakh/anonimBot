@@ -10,9 +10,9 @@ from aiogram.types import CallbackQuery, LabeledPrice, Message, PreCheckoutQuery
 from handlers.localization import LocalizationMiddleware
 from handlers.states import Compose, PaymentSupport, PlanEdit, PremiumName
 from keyboards.inline import (
-    AdminAction, LanguageAction, MessageAction, Navigation, PlanAction, PremiumAction, ReviewAction, admin_keyboard,
+    AdminAction, LanguageAction, MediaPolicyAction, MessageAction, Navigation, PlanAction, PremiumAction, ReviewAction, admin_keyboard,
     blocks_keyboard, home_keyboard, inbox_keyboard, language_keyboard,
-    message_actions, settings_keyboard, premium_keyboard, review_keyboard, plans_keyboard, plan_keyboard, grant_review_keyboard,
+    message_actions, settings_keyboard, premium_keyboard, review_keyboard, plans_keyboard, plan_keyboard, grant_review_keyboard, media_access_keyboard,
 )
 from services.errors import BotError
 from services.i18n import LANGUAGES, normalize, tr
@@ -97,6 +97,13 @@ async def show_admin(message: Message, user_id: int, lang: str, messaging: Messa
     await panel(message, card(tr("admin_title", lang)), admin_keyboard(lang, settings), edit)
 
 
+async def show_media_access(message: Message, user_id: int, lang: str, messaging: MessagingService,
+                            edit: bool = False) -> None:
+    policies = await messaging.media_access(user_id)
+    await panel(message, card(tr("media_access", lang), tr("media_access_help", lang)),
+                media_access_keyboard(policies, lang), edit)
+
+
 async def show_premium(message: Message, user_id: int, lang: str, messaging: MessagingService,
                        edit: bool = False) -> None:
     await messaging.register(user_id, lang)
@@ -166,7 +173,11 @@ async def deliver(bot: Bot, chat_id: int, item, lang: str, page: int = 0, histor
     if history:
         title += f" · {item.created_at:%Y-%m-%d %H:%M} UTC"
     keyboard = message_actions(item, chat_id, page, lang, premium)
-    if item.media:
+    if item.media and item.media.kind == "sticker":
+        await bot.send_sticker(chat_id, item.media.file_id, reply_markup=keyboard)
+    elif item.media and item.media.kind == "voice":
+        await bot.send_voice(chat_id, item.media.file_id, caption=title, reply_markup=keyboard)
+    elif item.media:
         caption = f"{title}\n\n{item.body}".strip()
         # Telegram captions are limited to 1024 UTF-16 code units.
         if len(caption.encode("utf-16-le")) // 2 > 1024:
@@ -414,6 +425,14 @@ async def set_language(query: CallbackQuery, callback_data: LanguageAction, mess
     await show_settings(query.message, query.from_user.id, lang, messaging, edit=True)
 
 
+@router.callback_query(MediaPolicyAction.filter())
+async def media_policy_action(query: CallbackQuery, callback_data: MediaPolicyAction,
+                              messaging: MessagingService, lang: str) -> None:
+    policies = await messaging.toggle_media_access(query.from_user.id, callback_data.kind)
+    await query.answer(tr("updated", lang))
+    await query.message.edit_reply_markup(reply_markup=media_access_keyboard(policies, lang))
+
+
 @router.callback_query(AdminAction.filter())
 async def admin_action(query: CallbackQuery, callback_data: AdminAction, messaging: MessagingService, lang: str) -> None:
     settings = await messaging.update_setting(query.from_user.id, callback_data.action)
@@ -426,7 +445,7 @@ async def navigate(query: CallbackQuery, callback_data: Navigation, messaging: M
                    bot: Bot, lang: str, state: FSMContext) -> None:
     user_id = query.from_user.id
     action = callback_data.action
-    if action in ("admin", "requests", "admin_plans") and not messaging.is_admin(user_id):
+    if action in ("admin", "requests", "admin_plans", "media_access") and not messaging.is_admin(user_id):
         raise BotError("err_admin")
     await query.answer()
     if action in ("home", "link", "inbox", "blocks", "premium", "plans", "admin_plans"):
@@ -445,6 +464,8 @@ async def navigate(query: CallbackQuery, callback_data: Navigation, messaging: M
         await show_language(query.message, lang, edit=True)
     elif action == "admin":
         await show_admin(query.message, user_id, lang, messaging, edit=True)
+    elif action == "media_access":
+        await show_media_access(query.message, user_id, lang, messaging, edit=True)
     elif action == "premium":
         await show_premium(query.message, user_id, lang, messaging, edit=True)
     elif action == "requests":
@@ -527,7 +548,7 @@ async def premium_name_invalid(message: Message, lang: str) -> None:
     await message.answer(tr("name_prompt", lang))
 
 
-@router.message(Compose.text, F.text | F.photo | F.video)
+@router.message(Compose.text, F.text | F.photo | F.video | F.voice | F.sticker)
 async def compose(message: Message, state: FSMContext, messaging: MessagingService, bot: Bot, lang: str) -> None:
     data = await state.get_data()
     if "target" not in data:
@@ -538,6 +559,10 @@ async def compose(message: Message, state: FSMContext, messaging: MessagingServi
         kind, file_id = "photo", message.photo[-1].file_id
     elif message.video:
         kind, file_id = "video", message.video.file_id
+    elif message.voice:
+        kind, file_id = "voice", message.voice.file_id
+    elif message.sticker:
+        kind, file_id = "sticker", message.sticker.file_id
     elif message.text and message.text.startswith("/"):
         await message.answer(tr("unsupported", lang))
         return

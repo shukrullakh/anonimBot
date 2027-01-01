@@ -7,7 +7,8 @@ from datetime import timedelta
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from database.models import AppSettings, Block, Media, Message, Report, User, UserPreference, utc_now
+from database.models import (AppSettings, Block, Media, MediaPolicy, Message, PremiumProfile,
+                             Report, User, UserPreference, utc_now)
 from services.errors import BotError
 from services.i18n import LANGUAGES, normalize
 from services.premium import PremiumService
@@ -18,6 +19,7 @@ MAX_TEXT = 2000
 RATE_LIMIT = 5
 RATE_WINDOW = 60
 RATE_OPTIONS = (3, 5, 10, 20)
+MEDIA_KINDS = ("photo", "video", "voice", "sticker")
 
 
 @dataclass(frozen=True)
@@ -94,6 +96,28 @@ class MessagingService:
                 raise BotError("err_admin")
             return BotSettings(row.media_enabled, row.maintenance, row.rate_limit)
 
+    async def media_access(self, admin_id: int) -> dict[str, str]:
+        if not self.is_admin(admin_id):
+            raise BotError("err_admin")
+        async with self.sessions() as session:
+            rows = list(await session.scalars(select(MediaPolicy)))
+            policies = {kind: "all" for kind in MEDIA_KINDS}
+            policies.update({row.kind: row.access for row in rows if row.kind in MEDIA_KINDS})
+            return policies
+
+    async def toggle_media_access(self, admin_id: int, kind: str) -> dict[str, str]:
+        if not self.is_admin(admin_id):
+            raise BotError("err_admin")
+        if kind not in MEDIA_KINDS:
+            raise BotError("err_media")
+        async with self._write_lock, self.sessions.begin() as session:
+            row = await session.get(MediaPolicy, kind)
+            if row is None:
+                session.add(MediaPolicy(kind=kind, access="premium"))
+            else:
+                row.access = "all" if row.access == "premium" else "premium"
+        return await self.media_access(admin_id)
+
     async def resolve_link(self, code: str) -> User | None:
         if not 1 <= len(code) <= 32:
             return None
@@ -126,7 +150,8 @@ class MessagingService:
         if media_kind is None:
             if not body or len(body) > MAX_TEXT or file_id:
                 raise BotError("err_text")
-        elif media_kind not in ("photo", "video") or not file_id or len(body) > 1024:
+        elif (media_kind not in ("photo", "video", "voice", "sticker") or not file_id
+              or len(body) > 1024 or (media_kind in ("voice", "sticker") and body)):
             raise BotError("err_caption")
         if sender_id == recipient_id:
             raise BotError("err_self")
@@ -136,6 +161,12 @@ class MessagingService:
                 raise BotError("err_maintenance")
             if media_kind and not settings.media_enabled:
                 raise BotError("err_media")
+            if media_kind:
+                policy = await session.get(MediaPolicy, media_kind)
+                if policy and policy.access == "premium":
+                    profile = await session.get(PremiumProfile, sender_id)
+                    if not profile or not profile.expires_at or profile.expires_at <= utc_now():
+                        raise BotError("err_media_premium")
             if not await session.get(User, sender_id) or not await session.get(User, recipient_id):
                 raise BotError("err_user")
             blocked = await session.scalar(select(Block.owner_id).where(or_(

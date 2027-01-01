@@ -1,11 +1,11 @@
 # AnonimBot
 
-A Telegram bot for exchanging anonymous text messages, photos, and videos through personal links. Built with Python 3.12+, aiogram 3, SQLAlchemy 2, and an asynchronous database driver. SQLite is the default database. PostgreSQL is available as an optional configuration.
+A Telegram bot for exchanging anonymous text messages, photos, videos, stickers, and voice messages through personal links. Built with Python 3.12+, aiogram 3, SQLAlchemy 2, and an asynchronous database driver. SQLite is the default database. PostgreSQL is available as an optional configuration.
 
 ## Features
 
 - Register with `/start` and receive a unique personal link.
-- Open another user's link to send text, a photo, or a video.
+- Open another user's link to send text, a photo, a video, a sticker, or a voice message.
 - Choose Uzbek, Russian, or English from the language menu.
 - Manage media, maintenance mode, and rate limits from an administrator panel.
 - Receive anonymous notifications and reply through inline buttons.
@@ -101,7 +101,7 @@ The bot uses long polling. Press Ctrl+C to stop it. Run only one polling process
 To try the full flow, use two Telegram accounts.
 
 1. Open the bot with account A and run `/start`.
-2. Open A's personal link with account B and send text, a photo, or a video.
+2. Open A's personal link with account B and send text, a photo, a video, a sticker, or a voice message.
 3. Check that A receives an anonymous notification.
 4. Select **Javob berish** to reply. B should receive the reply.
 5. Use **Bloklash** to block the other contact. New messages in either direction should be rejected until the block is removed with `/blocks`.
@@ -111,7 +111,7 @@ Text messages can contain up to 2,000 characters. Photos and videos may include 
 
 ## Media handling
 
-The bot sends photos and videos using Telegram's `file_id`. It does not download or store media bytes in the database. The database stores the file ID, media type, caption, and message metadata so history, replies, and reports continue to work. Media remains hosted by Telegram. The bot sends a new message without forward attribution. Captions and the media itself may still contain identifying information supplied by the sender.
+The bot sends photos, videos, stickers, and voice messages using Telegram's `file_id`. It does not download or store media bytes in the database. The database stores the file ID, media type, caption, and message metadata so history, replies, and reports continue to work. Media remains hosted by Telegram. The bot sends a new message without forward attribution. Captions and the media itself may still contain identifying information supplied by the sender. A voice recording can reveal the speaker’s identity.
 
 ## Administrator setup
 
@@ -119,11 +119,17 @@ The bot sends photos and videos using Telegram's `file_id`. It does not download
 2. Add that number to `ADMIN_IDS` in your local `.env`. Separate multiple IDs with commas, for example `ADMIN_IDS=123456789,987654321`.
 3. Restart the bot. Authorized accounts can open `/admin` or find the admin panel under `/settings`.
 
-The panel can review legacy Premium requests, configure Stars prices, enable or disable new photo/video submissions, toggle maintenance mode, and cycle the per-minute sending limit through 3, 5, 10, and 20. Maintenance mode blocks new messages for everyone while leaving history and settings available. Changes are stored in the database. Admin access is checked on every settings update. Telegram group administrator status does not grant access to this private bot panel. If `ADMIN_IDS` is empty, nobody has admin access.
+The panel can review legacy Premium requests, configure Stars prices, enable or disable new media submissions, toggle maintenance mode, and cycle the per-minute sending limit through 3, 5, 10, and 20. Maintenance mode blocks new messages for everyone while leaving history and settings available. Changes are stored in the database. Admin access is checked on every settings update. Telegram group administrator status does not grant access to this private bot panel. If `ADMIN_IDS` is empty, nobody has admin access.
 
 ## Premium
 
 The **Premium** button and `/premium` open the status screen. Active subscribers see their expiry date, message history access, and the option to set a unique username.
+
+### Media access
+
+Open **/admin → Media access** to set each of photos, videos, voice messages, and stickers to **Everyone** or **Premium only**. Tap a row to switch its mode. The default is Everyone. Premium-only checks the sender's active subscription at the time of sending. Recipients can still receive the media and view existing history according to the usual history rules.
+
+The separate **All media sending** switch disables all media submissions regardless of these per-type settings. Text remains available unless maintenance mode is on.
 
 ### Complimentary admin access
 

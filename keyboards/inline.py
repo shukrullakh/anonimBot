@@ -5,7 +5,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from database.models import Block, Message, PremiumPlan
 from services.i18n import LANG_NAMES, LANGUAGES, tr
-from services.messaging import BotSettings, PAGE_SIZE
+from services.messaging import BotSettings, MEDIA_KINDS, PAGE_SIZE
 from services.premium import PremiumStatus
 from services.plan_display import plan_label, stars_amount
 
@@ -38,6 +38,10 @@ class PlanAction(CallbackData, prefix="t"):
 class ReviewAction(CallbackData, prefix="v"):
     action: str
     id: str
+
+
+class MediaPolicyAction(CallbackData, prefix="y"):
+    kind: str
 
 
 class AdminAction(CallbackData, prefix="a"):
@@ -82,6 +86,7 @@ def admin_keyboard(lang: str, settings: BotSettings) -> InlineKeyboardMarkup:
         button("media_setting", "media", tr("on" if settings.media_enabled else "off", lang)),
         button("maintenance", "maintenance", tr("on" if settings.maintenance else "off", lang)),
         button("rate", "rate", str(settings.rate_limit)),
+        [nav_button("media_access", "media_access", lang)],
         [nav_button("requests", "requests", lang)],
         [nav_button("plans", "admin_plans", lang)],
         [nav_button("back", "settings", lang)],
@@ -199,3 +204,12 @@ def grant_review_keyboard(request_id: str, lang: str) -> InlineKeyboardMarkup:
     return markup([[InlineKeyboardButton(text=tr(key, lang),
                    callback_data=ReviewAction(action=action, id=request_id).pack())
                    for key, action in (("approve", "approve"), ("reject", "reject"))]])
+
+
+
+def media_access_keyboard(policies: dict[str, str], lang: str) -> InlineKeyboardMarkup:
+    rows = [[InlineKeyboardButton(
+        text=f"{tr('media_' + kind, lang)} · {tr('media_' + policies[kind], lang)}",
+        callback_data=MediaPolicyAction(kind=kind).pack()
+    )] for kind in MEDIA_KINDS]
+    return markup(rows + [[nav_button("back", "admin", lang)]])
