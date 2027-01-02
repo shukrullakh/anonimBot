@@ -1,3 +1,5 @@
+"""Modulning avtomatik sinovlari."""
+
 import tempfile
 import unittest
 from datetime import timedelta
@@ -13,7 +15,9 @@ from services.stars import PAYLOAD_PREFIX
 
 
 class StarsTests(unittest.IsolatedAsyncioTestCase):
+    """Telegram Stars to'lovlari sinovlari."""
     async def asyncSetUp(self):
+        """Har bir sinov uchun vaqtinchalik muhitni tayyorlaydi."""
         self.temp = tempfile.TemporaryDirectory()
         self.db = Database(f"sqlite+aiosqlite:///{Path(self.temp.name) / 'test.db'}")
         await self.db.initialize()
@@ -24,14 +28,17 @@ class StarsTests(unittest.IsolatedAsyncioTestCase):
         await self.messaging.premium.update_plan(99, 3, "stars", 50)
 
     async def asyncTearDown(self):
+        """Sinovdan keyin vaqtinchalik resurslarni yopadi."""
         await self.db.close()
         self.temp.cleanup()
 
     async def purchase(self):
+        """Sinov uchun Stars xaridini tayyorlaydi."""
         plan = await self.messaging.premium.plan(3)
         return await self.stars.create(1, 3, plan.revision)
 
     async def test_checkout_and_idempotent_fulfillment(self):
+        """Stars to'lovi takroran faollashtirilmasligini tekshiradi."""
         order = await self.purchase()
         payload = PAYLOAD_PREFIX + order.id
         self.assertFalse(await self.stars.checkout(2, payload, "XTR", 50))
@@ -53,6 +60,7 @@ class StarsTests(unittest.IsolatedAsyncioTestCase):
             await self.stars.complete(1, PAYLOAD_PREFIX + second.id, "XTR", 50, "charge")
 
     async def test_expiry_price_and_snapshot(self):
+        """To'lov muddati, narxi va tarif nusxasini tekshiradi."""
         order = await self.purchase()
         async with self.db.sessions.begin() as session:
             row = await session.get(StarPurchase, order.id)
@@ -71,6 +79,7 @@ class StarsTests(unittest.IsolatedAsyncioTestCase):
             await self.stars.create(1, 3, plan.revision)
 
     async def test_support_access(self):
+        """To'lov yordamiga kirish huquqini tekshiradi."""
         ticket = await self.stars.ticket(1, "Payment issue")
         with self.assertRaises(BotError):
             await self.stars.ticket_owner(2, ticket)

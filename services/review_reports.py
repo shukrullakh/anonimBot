@@ -11,6 +11,7 @@ from database.models import Message, Report
 
 
 async def main() -> None:
+    """Saqlangan shikoyatlarni mahalliy admin uchun chiqaradi."""
     database = Database(load_settings().database_url)
     try:
         async with database.sessions() as session:

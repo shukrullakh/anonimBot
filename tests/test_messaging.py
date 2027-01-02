@@ -1,3 +1,6 @@
+"""Modulning avtomatik sinovlari."""
+
+from tests.helpers import open_identity
 import asyncio
 import tempfile
 import unittest
@@ -6,15 +9,18 @@ from pathlib import Path
 from sqlalchemy import select
 
 from database.engine import Database
-from database.models import Message, PremiumProfile, Report, utc_now
+from database.models import IdentityMode, Message, PremiumProfile, Report, utc_now
 from datetime import timedelta
-from keyboards.inline import MessageAction, inbox_keyboard, message_actions
+from keyboards.inline import MessageAction, message_actions
+from tests.helpers import stored_messages
 from services.errors import BotError
 from services.messaging import MessagingService, RATE_LIMIT
 
 
 class MessagingTests(unittest.IsolatedAsyncioTestCase):
+    """Anonim xabarlar xizmati sinovlari."""
     async def asyncSetUp(self):
+        """Har bir sinov uchun vaqtinchalik muhitni tayyorlaydi."""
         self.temp = tempfile.TemporaryDirectory()
         url = f"sqlite+aiosqlite:///{Path(self.temp.name) / 'test.db'}"
         self.db = Database(url)
@@ -29,36 +35,81 @@ class MessagingTests(unittest.IsolatedAsyncioTestCase):
             await self.service.premium.review(999, requests[0].id, True)
 
     async def asyncTearDown(self):
+        """Sinovdan keyin vaqtinchalik resurslarni yopadi."""
         await self.db.close()
         self.temp.cleanup()
 
     async def test_gifts_and_identity_privacy(self):
+        """Premium sovg'asi va ism maxfiyligini tekshiradi."""
         with self.assertRaises(BotError):
             await self.service.premium.gift(101, 303, 7)
-        old = await self.service.send(101, 303, "Before", shared_first_name="Ali")
+        old = await self.service.send(101, 303, "Before")
         self.assertIsNone(old.identity)
         expiry = await self.service.premium.gift(999, 303, 7)
         extended = await self.service.premium.gift(999, 303, 1)
         self.assertEqual(extended - expiry, timedelta(days=1))
-        with self.assertRaises(BotError):
-            await self.service.reveal_name(303, old.id)
+        self.assertEqual((await open_identity(self.service, 303, old.id)).status, "private")
         anonymous = await self.service.send(101, 303, "Anonymous")
-        shared = await self.service.send(202, 303, "Shared", shared_first_name="  Dilnoza  ")
+        await self.service.set_identity_mode(202, True)
+        shared = await self.service.send(202, 303, "Shared")
+        self.assertEqual((await open_identity(self.service, 303, anonymous.id)).status, "private")
+        self.assertEqual((await open_identity(self.service, 303, shared.id, name="Dilnoza")).name, "Dilnoza")
         with self.assertRaises(BotError):
-            await self.service.reveal_name(303, anonymous.id)
-        self.assertEqual(await self.service.reveal_name(303, shared.id), "Dilnoza")
-        with self.assertRaises(BotError):
-            await self.service.reveal_name(202, shared.id)
+            await open_identity(self.service, 202, shared.id)
         async with self.db.sessions.begin() as session:
             profile = await session.get(PremiumProfile, 303)
             profile.expires_at = utc_now() - timedelta(seconds=1)
         with self.assertRaises(BotError):
-            await self.service.reveal_name(303, shared.id)
-        keyboard = message_actions(shared, 303, premium=True)
+            await open_identity(self.service, 303, shared.id)
+        keyboard = message_actions(shared, 303, premium=True, expanded=True)
         self.assertTrue(any("m:reveal:" in b.callback_data for row in keyboard.inline_keyboard
                             for b in row if b.callback_data))
 
+    async def test_name_mode_applies_to_all_messages(self):
+        """Joriy tanlov eski va yangi xabarlarga bir xil ta'sir qilishini tekshiradi."""
+        self.assertFalse(await self.service.identity_mode(101))
+        before = await self.service.send(101, 303, "before")
+        await self.service.set_identity_mode(101, True)
+        shared = await self.service.send(101, 303, "shared")
+        await self.service.premium.gift(999, 303, 1)
+        await self.service.credit_limit(999, 3)
+        self.assertEqual((await open_identity(self.service, 303, before.id)).name, "Ali")
+        self.assertEqual((await open_identity(self.service, 303, shared.id)).name, "Ali")
+        await self.service.set_identity_mode(101, False)
+        after = await self.service.send(101, 303, "after")
+        for item in (before, shared, after):
+            self.assertEqual((await open_identity(self.service, 303, item.id)).status, "private")
+
+    async def test_legacy_opt_in_does_not_enable_global_sharing(self):
+        """Eski rozilik yangi umumiy ruxsatni avtomatik yoqmasligini tekshiradi."""
+        item = await self.service.send(101, 303, "old")
+        async with self.db.sessions.begin() as session:
+            session.add(IdentityMode(user_id=101, share_name=True))
+        await self.service.premium.gift(999, 303, 1)
+        self.assertFalse(await self.service.identity_mode(101))
+        self.assertEqual((await open_identity(self.service, 303, item.id)).status, "private")
+        await self.service.set_identity_mode(101, True)
+        self.assertEqual((await open_identity(self.service, 303, item.id)).name, "Ali")
+        await self.service.set_identity_mode(101, False)
+        self.assertEqual((await open_identity(self.service, 303, item.id)).status, "private")
+
+    async def test_revoking_visibility_during_lookup_keeps_name_private(self):
+        """Telegram so'rovi davomida anonimlik yoqilsa ism ochilmasligini tekshiradi."""
+        await self.service.set_identity_mode(101, True)
+        item = await self.service.send(101, 303, "hello")
+        await self.service.premium.gift(999, 303, 1)
+
+        async def resolve_name(sender_id):
+            """Ism qaytishidan oldin yuboruvchining ruxsatini bekor qiladi."""
+            await self.service.set_identity_mode(sender_id, False)
+            return "Ali"
+
+        result = await self.service.open_identity(303, item.id, resolve_name=resolve_name)
+        self.assertEqual(result.status, "private")
+        self.assertEqual(await self.service.credits(303), (1, 1))
+
     async def test_registration_link_and_persistence(self):
+        """Ro'yxatdan o'tish, havola va saqlanishni tekshiradi."""
         again = await self.service.register(101)
         self.assertEqual(self.alice.link_code, again.link_code)
         self.assertNotEqual(self.alice.link_code, self.bob.link_code)
@@ -71,11 +122,11 @@ class MessagingTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await session.get(Message, item.id)).body, "Salom")
 
     async def test_reply_history_and_access(self):
+        """Javoblar va xabarlarga kirish huquqini tekshiradi."""
         item = await self.service.send(101, 202, "Salom")
         await self.service.send(202, 101, "Va alaykum")
-        rows, more = await self.service.history(101, 0)
+        rows = await stored_messages(self.service, 101)
         self.assertEqual(len(rows), 2)
-        self.assertFalse(more)
         with self.assertRaises(BotError):
             await self.service.get_message(303, item.id)
         with self.assertRaises(BotError):
@@ -88,9 +139,10 @@ class MessagingTests(unittest.IsolatedAsyncioTestCase):
                 if button.callback_data.startswith("m:"):
                     self.assertEqual(MessageAction.unpack(button.callback_data).id, item.id)
         self.assertEqual(MessageAction.unpack(keyboard.inline_keyboard[0][0].callback_data).id, item.id)
-        self.assertTrue(inbox_keyboard(rows, 101, 0, False).inline_keyboard)
+
 
     async def test_block_unblock_and_report(self):
+        """Bloklash, ochish va shikoyatni tekshiradi."""
         item = await self.service.send(101, 202, "Salom")
         await self.service.report(202, item.id)
         with self.assertRaises(BotError):
@@ -110,6 +162,7 @@ class MessagingTests(unittest.IsolatedAsyncioTestCase):
         await self.service.send(101, 202, "Yana")
 
     async def test_validation_and_rate_limit(self):
+        """Xabar tekshiruvi va tezlik limitini tekshiradi."""
         for sender, recipient, body in [(101, 101, "x"), (101, 999, "x"),
                                         (101, 202, " "), (101, 202, "x" * 2001)]:
             with self.assertRaises(BotError):
@@ -123,17 +176,8 @@ class MessagingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sum(isinstance(result, Message) for result in results), RATE_LIMIT - 1)
         self.assertTrue(all(isinstance(result, (Message, BotError)) for result in results))
 
-    async def test_pagination(self):
-        for i in range(5):
-            await self.service.send(101, 202, f"x{i}")
-        await self.service.send(303, 202, "yana")
-        first, more = await self.service.history(202, 0)
-        second, last = await self.service.history(202, 1)
-        self.assertEqual((len(first), more, len(second), last), (5, True, 1, False))
-        with self.assertRaises(BotError):
-            await self.service.history(202, -1)
-
     async def test_media_history_and_duplicate(self):
+        """Media yozuvlari va takroriy xabar himoyasini tekshiradi."""
         item = await self.service.send(101, 202, "caption", "photo", "telegram-file-1")
         loaded = await self.service.get_message(202, item.id)
         self.assertEqual((loaded.media.kind, loaded.media.file_id), ("photo", "telegram-file-1"))
@@ -142,7 +186,7 @@ class MessagingTests(unittest.IsolatedAsyncioTestCase):
         video = await self.service.send(101, 202, "", "video", "telegram-file-2")
         self.assertEqual(video.media.kind, "video")
         await self.service.report(202, video.id)
-        rows, _ = await self.service.history(202, 0)
+        rows = await stored_messages(self.service, 202)
         self.assertEqual({row.media.kind for row in rows}, {"photo", "video"})
         for kind in ("voice", "sticker"):
             item = await self.service.send(101, 202, "", kind, f"{kind}-file")
@@ -152,6 +196,7 @@ class MessagingTests(unittest.IsolatedAsyncioTestCase):
                 await self.service.send(101, 202, "", kind, f"{kind}-file")
 
     async def test_language_admin_and_settings(self):
+        """Til va admin sozlamalarini tekshiradi."""
         admin = MessagingService(self.db.sessions, frozenset({101}))
         await admin.set_language(202, "ru")
         self.assertEqual(await admin.language(202), "ru")
@@ -174,6 +219,7 @@ class MessagingTests(unittest.IsolatedAsyncioTestCase):
 
 
     async def test_per_media_access(self):
+        """Har bir media turi uchun ruxsatni tekshiradi."""
         kinds = ("photo", "video", "voice", "sticker")
         self.assertTrue(all(v == "all" for v in (await self.service.media_access(999)).values()))
         with self.assertRaises(BotError):

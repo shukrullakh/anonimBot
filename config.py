@@ -12,6 +12,7 @@ BASE_DIR = Path(__file__).resolve().parent
 
 @dataclass(frozen=True, slots=True)
 class Settings:
+    """Muhitdan o'qilgan bot sozlamalarini saqlaydi."""
     bot_token: str = field(repr=False)
     database_url: str = field(repr=False)
     admin_ids: frozenset[int] = field(default_factory=frozenset, repr=False)

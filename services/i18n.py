@@ -5,14 +5,153 @@ LANG_NAMES = {"uz": "🇺🇿 O‘zbekcha", "ru": "🇷🇺 Русский", "en
 
 # Har bir qatorda o‘zbekcha, ruscha va inglizcha qiymatlar.
 TEXT = {
+    "preview_media": ("📎 Mediani ko‘rish", "📎 Посмотреть медиа", "📎 View media"),
+    "reports": ("⚑ Shikoyatlar", "⚑ Жалобы", "⚑ Reports"),
+    "report_notice": ("⚑ Yangi shikoyat kelib tushdi.", "⚑ Поступила новая жалоба.", "⚑ A new report was submitted."),
+    "review_report": ("🔎 Shikoyatni ko‘rib chiqish", "🔎 Рассмотреть жалобу", "🔎 Review report"),
+    "dismiss_report": ("❌ Rad etilsin", "❌ Отклонить", "❌ Dismiss"),
+    "take_action": ("⚖️ Chora ko‘rilsin", "⚖️ Принять меры", "⚖️ Take action"),
+    "apply_sanction": ("✅ Jazo qo‘llash", "✅ Применить ограничение", "✅ Apply restriction"),
+    "sanction_history": ("Jazolar tarixi", "История ограничений", "Restriction history"),
+    "sanction_limit": ("Kunlik xabar limiti", "Дневной лимит сообщений", "Daily message limit"),
+    "sanction_duration": ("Muddat · 7 kun", "Срок · 7 дней", "Duration · 7 days"),
+    "sanction_done": ("✅ 7 kunlik cheklov qo‘llandi.", "✅ Ограничение на 7 дней применено.", "✅ Seven-day restriction applied."),
+    "sanction_notice": ("Xabar yuborish kunlik limitingiz 7 kunga o‘zgartirildi.", "Дневной лимит отправки изменён на 7 дней.", "Your daily sending limit was changed for 7 days."),
+    "sanction_empty": ("Oldingi jazolar yo‘q.", "Предыдущих ограничений нет.", "No previous restrictions."),
+    "sanction_dismissed": ("Shikoyat rad etildi.", "Жалоба отклонена.", "Report dismissed."),
+    "report_closed": ("Shikoyat ko‘rib chiqilgan.", "Жалоба уже рассмотрена.", "This report has been reviewed."),
+    "reporter": ("Shikoyatchi ID", "ID заявителя", "Reporter ID"),
+    "reported_user": ("Xabar muallifi ID", "ID автора", "Sender ID"),
+    "report_status": ("Holat", "Статус", "Status"),
+    "status_pending": ("Kutilmoqda", "Ожидает", "Pending"),
+    "status_dismissed": ("Rad etilgan", "Отклонена", "Dismissed"),
+    "status_actioned": ("Chora ko‘rilgan", "Меры приняты", "Action taken"),
+    "err_sanction": ("Kunlik limit noto‘g‘ri.", "Неверный дневной лимит.", "Invalid daily limit."),
+    "err_daily_sanction": ("Kunlik xabar cheklovi sabab hozir yubora olmaysiz.", "Дневное ограничение не позволяет отправить сообщение.", "Your daily sending restriction prevents this message."),
+
+    "feature_rank": ("🏆 Reyting", "🏆 Рейтинг", "🏆 Ranking"),
+    "feature_gif": ("🎞 GIF", "🎞 GIF", "🎞 GIF"),
+    "feature_audio": ("🎵 Audio / MP3", "🎵 Аудио / MP3", "🎵 Audio / MP3"),
+    "media_audiodoc": ("🎵 MP3", "🎵 MP3", "🎵 MP3"),
+    "media_gifdoc": ("🎞 GIF", "🎞 GIF", "🎞 GIF"),
+    "media_gif": ("🎞 GIF", "🎞 GIF", "🎞 GIF"),
+    "media_audio": ("🎵 Audio / MP3", "🎵 Аудио / MP3", "🎵 Audio / MP3"),
+
+    "feature_block": ("🚫 Bloklash", "🚫 Блокировка", "🚫 Blocking"),
+    "rank_total": ("Jami kiruvchi va chiquvchi xabarlar", "Всего входящих и исходящих", "Total incoming and outgoing"),
+    "rank_received": ("Qabul qilingan xabarlar", "Получено сообщений", "Messages received"),
+    "block_no_evidence": ("Eski blok uchun xabar saqlanmagan.", "Для старой блокировки сообщение не сохранено.", "No message was saved for this older block."),
+    "block_reason": ("Bloklashga sabab bo‘lgan xabar", "Сообщение, из-за которого заблокировано", "Message used to block"),
+    "block_details": ("🚫 Blok tafsilotlari", "🚫 Детали блокировки", "🚫 Block details"),
+
+    "active_30d": ("Oxirgi 30 kunda faol", "Активны за 30 дней", "Active in the last 30 days"),
+    "telegram_id": ("Telegram ID", "Telegram ID", "Telegram ID"),
+    "my_link": ("🔗 Mening havolam", "🔗 Моя ссылка", "🔗 My link"),
+    "rank_title": ("🏆 Xabarlar reytingi", "🏆 Рейтинг сообщений", "🏆 Message ranking"),
+    "rank_none": ("Hali kiruvchi yoki chiquvchi xabaringiz yo‘q.", "У вас ещё нет входящих или исходящих сообщений.", "You have no incoming or outgoing messages yet."),
+    "rank_position": ("Sizning o‘rningiz", "Ваше место", "Your position"),
+    "rank_sent": ("Yuborilgan xabarlar", "Отправлено сообщений", "Messages sent"),
+    "feature_name_new": ("👤 Yangi xabarda ism", "👤 Имя в новом сообщении", "👤 Name on new messages"),
+    "feature_name_old": ("👤 Eski xabarda ism (/info)", "👤 Имя в старом сообщении (/info)", "👤 Name on old messages (/info)"),
+
+    "admin_users": ("👥 Users", "👥 Пользователи", "👥 Users"),
+    "admin_functions": ("🧩 Funksiyalar", "🧩 Функции", "🧩 Functions"),
+    "admin_general": ("⚙️ Umumiy sozlamalar", "⚙️ Общие настройки", "⚙️ General settings"),
+    "active_users": ("🟢 Faol userlar", "🟢 Активные пользователи", "🟢 Active users"),
+    "premium_users": ("⭐ Premium users", "⭐ Пользователи Премиума", "⭐ Premium users"),
+    "last_transactions": ("🧾 Oxirgi tranzaksiyalar", "🧾 Последние операции", "🧾 Recent transactions"),
+    "total_users": ("Jami userlar", "Всего пользователей", "Total users"),
+    "active_24h": ("Oxirgi 24 soatda faol", "Активны за 24 часа", "Active in the last 24h"),
+    "premium_count": ("Faol Premium", "Активный Премиум", "Active Premium"),
+    "last_seen": ("Oxirgi faollik (UTC)", "Последняя активность (UTC)", "Last activity (UTC)"),
+    "user_details": ("👤 User ma’lumotlari", "👤 Данные пользователя", "👤 User details"),
+    "no_records": ("Yozuvlar yo‘q.", "Записей нет.", "No records."),
+    "feature_text": ("✍️ Matn", "✍️ Текст", "✍️ Text"),
+    "feature_photo": ("🖼 Rasm", "🖼 Фото", "🖼 Photo"),
+    "feature_video": ("🎬 Video", "🎬 Видео", "🎬 Video"),
+    "feature_voice": ("🎙 Ovoz", "🎙 Голосовые", "🎙 Voice"),
+    "feature_sticker": ("🧩 Stiker", "🧩 Стикеры", "🧩 Stickers"),
+    "feature_reply": ("↩️ Javob", "↩️ Ответы", "↩️ Replies"),
+    "feature_name": ("👤 Ismni ko‘rish", "👤 Просмотр имени", "👤 Name viewing"),
+    "feature_off": ("🔴 O‘chirilgan", "🔴 Выключено", "🔴 Off"),
+    "feature_all": ("🟢 Barchaga", "🟢 Всем", "🟢 Everyone"),
+    "feature_premium": ("⭐ Faqat Premium", "⭐ Только Премиум", "⭐ Premium only"),
+    "err_feature": ("Funksiya yoki rejim noto‘g‘ri.", "Неверная функция или режим.", "Invalid feature or mode."),
+    "err_feature_off": ("Bu funksiya vaqtincha o‘chirilgan.", "Функция временно отключена.", "This feature is disabled."),
+    "feature_help": ("Funksiyani tanlang. Ism ko‘rish faqat Premium yoki o‘chirilgan bo‘ladi. Faqat rozilik berilgan ismlar ko‘rinadi.", "Выберите функцию. Просмотр имени доступен только с Премиумом или выключен. Видны только имена с согласия.", "Select a feature. Name viewing can be Premium only or off. Only names shared with consent are visible."),
+    "source_stars": ("⭐ Stars", "⭐ Stars", "⭐ Stars"),
+    "source_card": ("💳 Karta", "💳 Карта", "💳 Card"),
+    "source_admin": ("👤 Admin tasdiqladi", "👤 Одобрено администратором", "👤 Admin approval"),
+    "source_gift": ("🎁 Sovg‘a", "🎁 Подарок", "🎁 Gift"),
+    "legacy_time": ("buyurtma vaqti", "время заказа", "order time"),
+
+    "info_usage": ("Eski xabarni toping, bot yuborgan xabarga Reply qilib /info yozing.", "Ответьте командой /info на старое сообщение бота.", "Reply to the old message from the bot with /info."),
+    "info_missing": ("Bu xabarni aniqlab bo‘lmadi. Bot yuborgan asl xabarga javob bering.", "Не удалось определить сообщение. Ответьте на исходное сообщение бота.", "Could not identify this message. Reply to the original message from the bot."),
+    "info_help": ("Yangi xabarda “Yuboruvchi ismini ko‘rish” tugmasini bosing. Faol Premium va kredit kerak. Ism faqat yuboruvchi ulashishga rozilik bergan xabarlarda ko‘rinadi.", "В новом сообщении нажмите «Посмотреть имя». Нужны активный Премиум и кредит.", "On new messages tap View first name. Active Premium and a credit are required."),
+
+    "privacy": ("🔐 Ism va anonimlik", "🔐 Имя и анонимность", "🔐 Name and privacy"),
+    "mode_anonymous": ("🎭 Barcha xabarlarda anonimlik", "🎭 Анонимность во всех сообщениях", "🎭 Stay anonymous on all messages"),
+    "mode_shared": ("👤 Barcha xabarlarimda ismimni ko‘rsatish", "👤 Показывать имя во всех моих сообщениях", "👤 Share my first name on all messages"),
+    "mode_help": ("Tanlov barcha eski va yangi xabarlaringizga amal qiladi. Ismni ulashsangiz, faol Premium oluvchilar uni kredit bilan ko‘ra oladi. Anonimlikni yoqsangiz, ism barcha xabarlarda yashiriladi. Username va ID ko‘rsatilmaydi.", "Выбор действует для всех старых и новых сообщений. При показе имени получатели с активным Премиумом могут увидеть его за кредит. При включении анонимности имя скрывается во всех сообщениях. Username и ID не показываются.", "This choice applies to all past and future messages. If you share your name, active Premium recipients can view it using a credit. Turning on anonymity hides your name on all messages. Your username and ID remain hidden."),
+    "mode_saved": ("✅ Ism sozlamasi saqlandi.", "✅ Настройка имени сохранена.", "✅ Name preference saved."),
+    "mode_premium": ("🔒 /mode orqali boshqarish Premium uchun. Maxfiylik tanlovini Sozlamalar → Ism va anonimlik orqali ham bepul o‘zgartirishingiz mumkin.", "🔒 Команда /mode доступна с Премиумом. Настройки приватности также можно бесплатно изменить в Настройки → Имя и анонимность.", "🔒 /mode is available with Premium. You can also change your privacy choice free in Settings → Name and privacy."),
+    "permission_private": ("Bu xabarda ism ulashilmagan.", "Имя в этом сообщении не раскрывается.", "The sender did not share their name for this message."),
+    "guide": ("📖 Yo‘riqnoma", "📖 Руководство", "📖 Guide"),
+    "guide_text": (
+        "Shaxsiy havolangizni ulashing. Xabarlarga javob berish, bloklash va shikoyat qilish mumkin.\n\n"
+        "/start — Botni qayta ishga tushirish\n"
+        "/mylink — Shaxsiy havolangizni ko‘rish\n"
+        "/settings — Bot sozlamalari\n"
+        "/premium — Premium imkoniyatlari va tariflari\n"
+        "/rank — Xabarlar bo‘yicha reytingingiz\n"
+        "/blocks — Bloklangan foydalanuvchilar\n"
+        "/help — Foydalanish yo‘riqnomasi\n"
+        "/cancel — Joriy amalni bekor qilish",
+
+        "Поделитесь личной ссылкой. Можно отвечать, блокировать и жаловаться на сообщения.\n\n"
+        "/start — Перезапустить бота\n"
+        "/mylink — Посмотреть личную ссылку\n"
+        "/settings — Настройки бота\n"
+        "/premium — Возможности и тарифы Премиума\n"
+        "/rank — Ваш рейтинг по сообщениям\n"
+        "/blocks — Заблокированные пользователи\n"
+        "/help — Инструкция по использованию\n"
+        "/cancel — Отменить текущее действие",
+
+        "Share your personal link. You can reply, block and report messages.\n\n"
+        "/start — Restart the bot\n"
+        "/mylink — View your personal link\n"
+        "/settings — Bot settings\n"
+        "/premium — Premium features and plans\n"
+        "/rank — Your message ranking\n"
+        "/blocks — Blocked users\n"
+        "/help — Usage guide\n"
+        "/cancel — Cancel the current action"
+    ),
+
+
+    "credit_setting": ("👁 Kunlik ko‘rish kreditlari", "👁 Дневные кредиты просмотра", "👁 Daily view credits"),
+    "credit_help": ("Har UTC kuni kreditlar qayta tiklanadi. Ishlatilmagan kreditlar keyingi kunga o‘tmaydi.", "Кредиты обновляются каждый день UTC. Остаток не переносится.", "Credits reset each UTC day. Unused credits do not carry over."),
+    "credit_balance": ("👁 Ko‘rish kreditlari", "👁 Кредиты просмотра", "👁 View credits"),
+    "credit_feature": ("Yuboruvchi ismini kredit evaziga ko‘rish", "Просмотр имени за кредиты", "View sender first names with credits"),
+    "err_credit_limit": ("Faqat 1, 3, 5 yoki cheksiz qiymatini tanlang.", "Выберите 1, 3, 5 или безлимит.", "Choose 1, 3, 5 or unlimited."),
+    "err_credit_empty": ("Kredit tugadi. Keyingi UTC kuni yana kredit beriladi.", "Кредиты закончились. Новые появятся в следующий день UTC.", "No credits left. More are granted on the next UTC day."),
+    "history_removed": ("Xabarlar tarixi olib tashlandi.", "История сообщений удалена из меню.", "Message history is no longer available."),
+    "permission_prompt": ("Kimdir siz yuborgan ushbu xabar uchun ismingizni ko‘rishni so‘radi. Rozilik bersangiz, faqat ismingiz ko‘rsatiladi.", "Кто-то просит показать ваше имя для этого сообщения. При согласии будет показано только имя.", "Someone requested your first name for this message. If you agree, only your first name will be shown."),
+    "permit_name": ("✅ Ismimni ko‘rsatishga roziman", "✅ Разрешить показать моё имя", "✅ Share my first name"),
+    "deny_name": ("❌ Ruxsat bermayman", "❌ Отказать", "❌ Decline"),
+    "permission_requested": ("Ism uchun rozilik so‘rovi yuborildi. Kredit sarflanmadi.", "Запрос согласия отправлен. Кредит не потрачен.", "Consent requested. No credit was spent."),
+    "permission_pending": ("Rozilik kutilmoqda.", "Ожидается согласие.", "Waiting for consent."),
+    "permission_denied": ("Yuboruvchi ruxsat bermadi.", "Отправитель отказал.", "The sender declined."),
+    "permission_approved": ("Yuboruvchi rozilik berdi. Ismni ko‘rish tugmasini qayta bosing.", "Согласие получено. Нажмите кнопку просмотра снова.", "Consent received. Tap the view button again."),
+    "permission_approved_notice": ("✅ Rozilik berildi. Ismni ko‘rish uchun xabardagi tugmani bosing.", "✅ Согласие получено. Нажмите кнопку у сообщения.", "✅ Consent received. Tap the button on the message to view the name."),
+    "permission_unavailable": ("Yuboruvchiga so‘rov yetkazilmadi. Keyinroq urinib ko‘ring.", "Не удалось доставить запрос. Попробуйте позже.", "Could not deliver the request. Try again later."),
+
     "gift_usage": ("Ishlatish /gift1 <user_tg_id>, /gift7 <user_tg_id> yoki /gift30 <user_tg_id>", "Формат /gift1 <user_tg_id>, /gift7 <user_tg_id> или /gift30 <user_tg_id>", "Usage /gift1 <user_tg_id>, /gift7 <user_tg_id> or /gift30 <user_tg_id>"),
     "gift_done": ("✅ Premium sovg‘a qilindi.", "✅ Премиум подарен.", "✅ Premium gifted."),
     "gift_received": ("🎁 Sizga Premium sovg‘a qilindi. Amal qilish muddati (UTC)", "🎁 Вам подарили Премиум. Действует до (UTC)", "🎁 You received Premium. Expires (UTC)"),
-    "send_choice": ("Qanday yuborasiz? Qabul qiluvchi Premium bo‘lsa, roziligingiz bilan faqat ismingizni ko‘ra oladi.", "Как отправить? Получатель с Премиумом сможет увидеть только ваше имя с вашего согласия.", "How would you like to send? A Premium recipient can see your first name only if you agree."),
-    "send_anon": ("🎭 Anonim yuborish", "🎭 Отправить анонимно", "🎭 Send anonymously"),
-    "send_name": ("👤 Ismimni ko‘rishga ruxsat berish", "👤 Разрешить показать моё имя", "👤 Allow viewing my first name"),
-    "cancel_send": ("❌ Bekor qilish", "❌ Отмена", "❌ Cancel"),
     "reveal_name": ("👤 Yuboruvchi ismini ko‘rish", "👤 Посмотреть имя", "👤 View first name"),
+    "err_name_unavailable": ("Joriy ismni Telegram’dan olib bo‘lmadi. Keyinroq urinib ko‘ring. Kredit sarflanmadi.", "Не удалось получить текущее имя из Telegram. Попробуйте позже. Кредит не списан.", "Could not retrieve the current name from Telegram. Try again later. No credit was spent."),
     "err_identity_unavailable": ("Yuboruvchi bu xabar uchun ismini ko‘rsatishga ruxsat bermagan.", "Отправитель не разрешил показать имя для этого сообщения.", "The sender did not share their first name for this message."),
 
     "support_unavailable": ("To‘lov yordami hozir mavjud emas.", "Поддержка оплаты сейчас недоступна.", "Payment support is currently unavailable."),
@@ -64,7 +203,6 @@ TEXT = {
     "premium_inactive": ("🔒 Premium faol emas", "🔒 Премиум не активен", "🔒 Premium inactive"),
     "premium_until": ("Amal qilish muddati (UTC)", "Действует до (UTC)", "Expires (UTC)"),
     "premium_features": ("Imkoniyatlar", "Возможности", "Features"),
-    "premium_history": ("Xabarlar tarixini ko‘rish", "Просмотр истории сообщений", "View message history"),
     "premium_name": ("Shaxsiy username va qisqa havola", "Личный username и короткая ссылка", "Custom username and link"),
     "set_name": ("✏️ Username o‘rnatish", "✏️ Установить username", "✏️ Set username"),
     "name_prompt": ("Username yuboring. 5–20 ta lotin harfi, raqam yoki _. Harf bilan boshlansin. /cancel — bekor qilish.", "Отправьте username из 5–20 латинских букв, цифр или _. Начните с буквы. /cancel — отмена.", "Send a username of 5–20 lowercase letters, digits or _. Start with a letter. /cancel to cancel."),
@@ -94,7 +232,6 @@ TEXT = {
     "link_title": ("Shaxsiy havolangiz", "Ваша личная ссылка", "Your personal link"),
     "menu": ("Quyidagi menyudan foydalaning.", "Выберите действие в меню.", "Choose an action below."),
     "link": ("🔗 Havolam", "🔗 Моя ссылка", "🔗 My link"),
-    "inbox": ("📥 Xabarlar", "📥 Сообщения", "📥 Inbox"),
     "settings": ("⚙️ Sozlamalar", "⚙️ Настройки", "⚙️ Settings"),
     "language": ("🌐 Til", "🌐 Язык", "🌐 Language"),
     "choose_language": ("Tilni tanlang", "Выберите язык", "Choose a language"),
@@ -102,21 +239,21 @@ TEXT = {
     "blocks": ("🚫 Bloklanganlar", "🚫 Блокировки", "🚫 Blocked contacts"),
     "cancel": ("Bekor qilindi.", "Отменено.", "Cancelled."),
     "back": ("⬅️ Orqaga", "⬅️ Назад", "⬅️ Back"),
+    "more": ("⋯ Ko‘proq", "⋯ Ещё", "⋯ More"),
     "reply": ("↩️ Javob", "↩️ Ответить", "↩️ Reply"),
     "block": ("🚫 Bloklash", "🚫 Заблокировать", "🚫 Block"),
     "report": ("⚑ Shikoyat", "⚑ Пожаловаться", "⚑ Report"),
     "unblock": ("Blokdan chiqarish", "Разблокировать", "Unblock"),
-    "history": ("📥 Xabarlar tarixi", "📥 История сообщений", "📥 Message history"),
     "empty": ("Hozircha xabarlar yo‘q.", "Сообщений пока нет.", "No messages yet."),
     "no_blocks": ("Bloklanganlar yo‘q.", "Список блокировок пуст.", "No blocked contacts."),
     "blocked_list": ("🚫 Bloklanganlar", "🚫 Заблокированные", "🚫 Blocked contacts"),
     "incoming": ("📩 Kelgan xabar", "📩 Входящее сообщение", "📩 Incoming message"),
     "outgoing": ("📤 Yuborilgan xabar", "📤 Отправленное сообщение", "📤 Sent message"),
     "anonymous": ("📩 Anonim xabar", "📩 Анонимное сообщение", "📩 Anonymous message"),
-    "compose": ("✍️ Matn, rasm, video, stiker yoki ovozli xabar yuboring. /cancel — bekor qilish.", "✍️ Отправьте текст, фото, видео, стикер или голосовое сообщение. /cancel — отмена.", "✍️ Send text, a photo, a video, a sticker, or a voice message. /cancel to cancel."),
+    "compose": ("✍️ Xabar matnini yuboring. /cancel - bekor qilish.", "✍️ Отправьте текст сообщения. /cancel - отмена.", "✍️ Send your message text. /cancel to cancel."),
     "compose_text": ("✍️ Matn yuboring. /cancel — bekor qilish.", "✍️ Отправьте текст. /cancel — отмена.", "✍️ Send a text message. /cancel to cancel."),
     "reply_prompt": ("✍️ Anonim javobingizni yuboring. /cancel — bekor qilish.", "✍️ Отправьте анонимный ответ. /cancel — отмена.", "✍️ Send your anonymous reply. /cancel to cancel."),
-    "sent": ("✅ Xabar yuborildi.", "✅ Сообщение отправлено.", "✅ Message sent."),
+    "sent": ("✅ Xabar muvaffaqiyatli yuborildi.", "✅ Сообщение успешно отправлено.", "✅ Message sent successfully."),
     "saved": ("✅ Xabar saqlandi, bildirishnoma yetkazilmadi.", "✅ Сообщение сохранено, уведомление не доставлено.", "✅ Message saved, but notification could not be delivered."),
     "blocked": ("Bloklandi.", "Заблокировано.", "Blocked."),
     "unblocked": ("Blok olib tashlandi.", "Блокировка снята.", "Contact unblocked."),
@@ -125,7 +262,7 @@ TEXT = {
     "media_sticker": ("💟 Stiker", "💟 Стикер", "💟 Sticker"),
     "media_photo": ("🖼 Rasm", "🖼 Фото", "🖼 Photo"),
     "media_video": ("🎬 Video", "🎬 Видео", "🎬 Video"),
-    "unsupported": ("Matn, rasm, video, stiker yoki ovozli xabar yuboring.", "Отправьте текст, фото, видео, стикер или голосовое сообщение.", "Send text, a photo, a video, a sticker, or a voice message."),
+    "unsupported": ("Matn, rasm, video, GIF, audio, stiker yoki ovozli xabar yuboring.", "Отправьте текст, фото, видео, GIF, аудио, стикер или голосовое сообщение.", "Send text, a photo, a video, GIF, audio, a sticker, or a voice message."),
     "fallback": ("Menyuni ochish uchun /start ni bosing.", "Откройте меню командой /start.", "Use /start to open the menu."),
     "settings_title": ("⚙️ Sozlamalar", "⚙️ Настройки", "⚙️ Settings"),
     "admin": ("🛠 Admin panel", "🛠 Панель администратора", "🛠 Admin panel"),
@@ -163,9 +300,11 @@ TEXT = {
 
 
 def normalize(code: str | None) -> str:
+    """Til kodini qo'llab-quvvatlanadigan tilga moslaydi."""
     base = (code or "").lower().split("-")[0]
     return base if base in LANGUAGES else "en"
 
 
 def tr(key: str, lang: str = "uz") -> str:
+    """Kalit bo'yicha tanlangan tildagi matnni qaytaradi."""
     return TEXT[key][LANGUAGES.index(lang if lang in LANGUAGES else "uz")]

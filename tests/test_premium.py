@@ -1,3 +1,5 @@
+"""Modulning avtomatik sinovlari."""
+
 import tempfile
 import unittest
 from datetime import timedelta
@@ -10,7 +12,9 @@ from services.messaging import MessagingService
 
 
 class PremiumTests(unittest.IsolatedAsyncioTestCase):
+    """Premium xizmatlari sinovlari."""
     async def asyncSetUp(self):
+        """Har bir sinov uchun vaqtinchalik muhitni tayyorlaydi."""
         self.temp = tempfile.TemporaryDirectory()
         self.db = Database(f"sqlite+aiosqlite:///{Path(self.temp.name) / 'test.db'}")
         await self.db.initialize()
@@ -20,10 +24,12 @@ class PremiumTests(unittest.IsolatedAsyncioTestCase):
             await self.service.register(uid)
 
     async def asyncTearDown(self):
+        """Sinovdan keyin vaqtinchalik resurslarni yopadi."""
         await self.db.close()
         self.temp.cleanup()
 
     async def activate(self, uid):
+        """Sinovda foydalanuvchi Premium muddatini faollashtiradi."""
         await self.premium.request(uid)
         requests, _ = await self.premium.requests(999, 0)
         request = next(r for r in requests if r.user_id == uid)
@@ -31,8 +37,9 @@ class PremiumTests(unittest.IsolatedAsyncioTestCase):
         return request.id
 
     async def test_permissions_request_and_expiry(self):
+        """Premium so'rovi, ruxsat va muddatni tekshiradi."""
         with self.assertRaises(BotError):
-            await self.service.history(1, 0)
+            await self.premium.require(1)
         with self.assertRaises(BotError):
             await self.premium.set_username(1, "hello")
         await self.premium.request(1)
@@ -47,16 +54,17 @@ class PremiumTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(BotError):
             await self.premium.review(999, requests[0].id, True)
         self.assertTrue((await self.premium.status(1)).active)
-        await self.service.history(1, 0)
+        await self.premium.require(1)
         async with self.db.sessions.begin() as session:
             profile = await session.get(PremiumProfile, 1)
             profile.expires_at = utc_now() - timedelta(seconds=1)
         with self.assertRaises(BotError):
-            await self.service.history(1, 0)
+            await self.premium.require(1)
         with self.assertRaises(BotError):
             await self.premium.set_username(1, "hello")
 
     async def test_unique_username_and_link(self):
+        """Shaxsiy nomning unikalligi va havolasini tekshiradi."""
         await self.activate(1)
         await self.activate(2)
         await self.premium.set_username(1, "@My_Name")
@@ -78,6 +86,7 @@ class PremiumTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.service.resolve_link("u_my_name")).telegram_id, 1)
 
     async def test_rejection_and_retry(self):
+        """Rad etilgan so'rovni qayta yuborishni tekshiradi."""
         await self.premium.request(3)
         requests, _ = await self.premium.requests(999, 0)
         await self.premium.review(999, requests[0].id, False)
@@ -87,6 +96,7 @@ class PremiumTests(unittest.IsolatedAsyncioTestCase):
 
 
     async def test_plans_admin_snapshot_and_renewal(self):
+        """Tarif shartlari va Premium uzayishini tekshiradi."""
         plans = await self.premium.plans()
         self.assertEqual([p.days for p in plans], [1, 3, 7, 30])
         self.assertEqual([p.stars_price.amount for p in plans], [10, 30, 70, 300])

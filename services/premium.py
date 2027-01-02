@@ -3,7 +3,7 @@
 import asyncio
 import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from database.models import PremiumGift, PremiumOrder, PremiumPlan, PremiumProfile, PremiumRequest, StarsPrice, UsernameReservation, User, utc_now
 from services.errors import BotError
+from services.admin import log_activation
+from services.credits import extend_premium
 
 PREMIUM_DAYS = 30
 DEFAULT_PLANS = (1, 3, 7, 30)
@@ -23,6 +25,7 @@ RESERVED = frozenset({"admin", "administrator", "support", "anonimbot", "telegra
 
 @dataclass(frozen=True)
 class PremiumStatus:
+    """Premium muddati va shaxsiy nom holatini ifodalaydi."""
     active: bool
     expires_at: datetime | None
     username: str | None
@@ -31,13 +34,16 @@ class PremiumStatus:
 
 
 class PremiumService:
+    """Premium tariflari, so'rovlar va sovg'alarni boshqaradi."""
     def __init__(self, sessions: async_sessionmaker[AsyncSession], admin_ids: frozenset[int],
                  write_lock: asyncio.Lock) -> None:
+        """Obyekt uchun zarur bog'lanish va sozlamalarni tayyorlaydi."""
         self.sessions = sessions
         self.admin_ids = admin_ids
         self.lock = write_lock
 
     async def status(self, user_id: int) -> PremiumStatus:
+        """Foydalanuvchining Premium holatini qaytaradi."""
         async with self.sessions() as session:
             profile = await session.get(PremiumProfile, user_id)
             request = await session.scalar(select(PremiumRequest).where(
@@ -49,10 +55,12 @@ class PremiumService:
                                  request.status if request else None, request.id if request else None)
 
     async def require(self, user_id: int) -> None:
+        """Faol Premium huquqini tekshiradi."""
         if not (await self.status(user_id)).active:
             raise BotError("err_premium")
 
     async def ensure_plans(self) -> None:
+        """Boshlang'ich tariflar mavjudligini ta'minlaydi."""
         async with self.lock, self.sessions.begin() as session:
             for days in DEFAULT_PLANS:
                 if await session.get(PremiumPlan, days) is None:
@@ -61,6 +69,7 @@ class PremiumService:
                     session.add(StarsPrice(plan_id=days, amount=DEFAULT_STARS[days]))
 
     async def plans(self, admin_id: int | None = None) -> list[PremiumPlan]:
+        """Ruxsatga mos tariflar ro'yxatini qaytaradi."""
         if admin_id is not None:
             self._admin(admin_id)
         await self.ensure_plans()
@@ -71,6 +80,7 @@ class PremiumService:
             return list(await session.scalars(query))
 
     async def plan(self, plan_id: int) -> PremiumPlan:
+        """Tanlangan tarifni topadi."""
         await self.ensure_plans()
         async with self.sessions() as session:
             plan = await session.get(PremiumPlan, plan_id)
@@ -80,6 +90,7 @@ class PremiumService:
 
     async def update_plan(self, admin_id: int, plan_id: int, field: str,
                           value: int | None = None) -> None:
+        """Admin ruxsati bilan tarifni yangilaydi."""
         self._admin(admin_id)
         await self.ensure_plans()
         async with self.lock, self.sessions.begin() as session:
@@ -106,6 +117,7 @@ class PremiumService:
 
     async def request(self, user_id: int, plan_id: int = 30, revision: int | None = None,
                       complimentary: bool = False) -> str:
+        """Premium uchun admin tasdig'i so'rovini yaratadi."""
         await self.ensure_plans()
         async with self.lock, self.sessions.begin() as session:
             if not await session.get(User, user_id):
@@ -128,6 +140,7 @@ class PremiumService:
             return request.id
 
     async def requests(self, admin_id: int, page: int) -> tuple[list[PremiumRequest], bool]:
+        """Premium so'rovlarini sahifalab qaytaradi."""
         self._admin(admin_id)
         if not 0 <= page <= 1_000_000:
             raise BotError("err_page")
@@ -139,10 +152,12 @@ class PremiumService:
             return rows[:REQUEST_PAGE_SIZE], len(rows) > REQUEST_PAGE_SIZE
 
     def _admin(self, admin_id: int) -> None:
+        """Premium boshqaruvi uchun admin huquqini tekshiradi."""
         if admin_id not in self.admin_ids:
             raise BotError("err_admin")
 
     async def review(self, admin_id: int, request_id: str, approve: bool) -> int:
+        """Premium so'rovini tasdiqlaydi yoki rad etadi."""
         self._admin(admin_id)
         async with self.lock, self.sessions.begin() as session:
             request = await session.get(PremiumRequest, request_id)
@@ -153,13 +168,15 @@ class PremiumService:
                 if profile is None:
                     profile = PremiumProfile(user_id=request.user_id)
                     session.add(profile)
-                now = utc_now()
-                base = max(now, profile.expires_at) if profile.expires_at else now
-                profile.expires_at = base + timedelta(days=request.order.days if request.order else PREMIUM_DAYS)
+                days = request.order.days if request.order else PREMIUM_DAYS
+                await extend_premium(session, profile, days)
+                source = "card" if request.order and request.order.price_uzs is not None else "admin"
+                log_activation(session, "request:" + request.id, request.user_id, days, source)
             request.status = "approved" if approve else "rejected"
             return request.user_id
 
     async def gift(self, admin_id: int, recipient_id: int, days: int) -> datetime:
+        """Admin nomidan Premium sovg'asini faollashtiradi."""
         self._admin(admin_id)
         if days not in (1, 7, 30):
             raise BotError("err_plan")
@@ -173,13 +190,15 @@ class PremiumService:
             if profile is None:
                 profile = PremiumProfile(user_id=recipient_id)
                 session.add(profile)
-            now = utc_now()
-            base = max(now, profile.expires_at) if profile.expires_at else now
-            profile.expires_at = base + timedelta(days=days)
-            session.add(PremiumGift(admin_id=admin_id, recipient_id=recipient_id, days=days))
+            await extend_premium(session, profile, days)
+            gift = PremiumGift(admin_id=admin_id, recipient_id=recipient_id, days=days)
+            session.add(gift)
+            await session.flush()
+            log_activation(session, "gift:" + gift.id, recipient_id, days, "gift")
             return profile.expires_at
 
     async def set_username(self, user_id: int, value: str) -> str:
+        """Shaxsiy nomning band emasligini tekshirib saqlaydi."""
         username = value.strip().removeprefix("@").lower()
         if not USERNAME_PATTERN.fullmatch(username) or username in RESERVED:
             raise BotError("err_username")
@@ -202,6 +221,7 @@ class PremiumService:
             raise BotError("err_username_taken") from None
 
     async def link_payload(self, user: User) -> str:
+        """Foydalanuvchining amaldagi havola kodini qaytaradi."""
         status = await self.status(user.telegram_id)
         # A previously shared username link continues to work after expiry.
         # The u_ namespace is reserved for links shared by older versions.
@@ -210,6 +230,7 @@ class PremiumService:
         return user.link_code
 
     async def resolve_username(self, username: str) -> User | None:
+        """Shaxsiy nomga mos foydalanuvchini topadi."""
         if not USERNAME_PATTERN.fullmatch(username):
             return None
         async with self.sessions() as session:
